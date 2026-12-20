@@ -127,13 +127,28 @@ identifiant API, et une URL publique https pour le webhook) :
    l'interface. Tant que la phase 2 n'est pas faite, `huubal` n'est
    selectionnable que par appel direct a l'API.
 
-## 6. Phase 2 (frontend) - a valider
+## 6. Phase 2 (frontend)
 
-- Ajouter « Huubal » (D-Money / Waafi) aux listes de moyens de paiement de
-  `CheckoutPage.js`, `TrainBookingPage.js`, `FerryBookingPage.js`, en lisant
-  `GET /api/payments/config` pour ne l'afficher que s'il est actif.
-- Pas de saisie de numero Waafi pour Huubal (le client le saisit chez Huubal).
-- `PaymentResultPage.js` : appeler `POST /api/payments/verify` et adapter le
-  texte « WaafiPay » au fournisseur.
-- Logo Huubal a optimiser (budget d'images) et regle « aucun texte en dur »
-  du CLAUDE.md a rappeler.
+Fait dans la meme branche :
+
+- `frontend/src/lib/payments.js` : lit `GET /api/payments/config` (une seule
+  requete par chargement de page) et adapte la liste des moyens de paiement.
+  Si Huubal est inactif, ou si la configuration est injoignable, les pages
+  gardent exactement leur comportement actuel (WaafiPay).
+- `CheckoutPage.js`, `TrainBookingPage.js`, `FerryBookingPage.js` : « Huubal »
+  (D-Money ou Waafi, au choix sur la page Huubal) apparait quand il est actif.
+  Pas de saisie de numero Waafi pour Huubal. Si Huubal est la seule passerelle
+  active, il est preselectionne, et WaafiPay et D-Money (propose via Huubal)
+  sont masques, car le backend refuse un moyen non actif.
+- `PaymentResultPage.js` : appelle `POST /api/payments/verify` et n'affiche plus
+  « WaafiPay » en dur.
+- Pas de logo Huubal ajoute (budget d'images) : une icone du lot `lucide-react`
+  sert de repere. A remplacer si vous fournissez le logo officiel optimise.
+- Poids : `main.js` 179,8 ko gzip (178,9 ko avant), sous le budget de 200 ko.
+- Tests : `frontend/src/lib/payments.test.js` (6 tests, `CI=true npx craco test
+  --watchAll=false`).
+
+Non verifie : un parcours complet dans un navigateur contre le staging Huubal
+(il faut le compte marchand, l'identifiant API et une URL publique https).
+Textes ajoutes en dur en francais, comme le reste de l'application (pas
+d'i18n, point 6 de la section 7 du CLAUDE.md).
