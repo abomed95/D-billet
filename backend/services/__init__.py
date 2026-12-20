@@ -19,7 +19,12 @@ from .qr import (
 from .rate_limit import rate_limited
 from .indexes import ensure_indexes, ensure_indexes_in_background
 from . import waafipay
-from .payments import start_waafi_payment, resolve_waafi_payment, pay_with_waafi_wallet
+from . import huubal
+from .payments import (
+    start_waafi_payment, resolve_waafi_payment, pay_with_waafi_wallet,
+    start_huubal_payment, resolve_huubal_payment, handle_huubal_event,
+    resolve_payment, select_payment_provider,
+)
 
 __all__ = [
     'verify_password', 'hash_password', 'create_access_token', 'create_staff_token',
@@ -37,4 +42,7 @@ __all__ = [
     'ensure_indexes', 'ensure_indexes_in_background',
     'waafipay',
     'start_waafi_payment', 'resolve_waafi_payment', 'pay_with_waafi_wallet',
+    'huubal',
+    'start_huubal_payment', 'resolve_huubal_payment', 'handle_huubal_event',
+    'resolve_payment', 'select_payment_provider',
 ]

@@ -190,6 +190,26 @@ WAAFIPAY_HPP_PAYMENT_METHOD = os.environ.get(
     'WAAFIPAY_HPP_PAYMENT_METHOD', 'MWALLET_ACCOUNT'
 ).strip() or 'MWALLET_ACCOUNT'
 
+# ============== Huubal payment orchestration ==============
+# Staging endpoint (sandbox, D-Money and Waafi are simulated): https://api.staging.huubal.com
+# Production endpoint (not open yet):                          https://api.huubal.dj
+# Credentials come from the merchant portal (Developpeurs -> Identifiants API).
+HUUBAL_BASE_URL = os.environ.get(
+    'HUUBAL_BASE_URL', 'https://api.staging.huubal.com'
+).strip().rstrip('/')
+HUUBAL_CLIENT_ID = os.environ.get('HUUBAL_CLIENT_ID', '').strip()          # hc_...
+HUUBAL_CLIENT_SECRET = os.environ.get('HUUBAL_CLIENT_SECRET', '').strip()  # hcs_...
+# Webhook signing secret (whsec_...), shown in the portal when the endpoint is created.
+HUUBAL_WEBHOOK_SECRET = os.environ.get('HUUBAL_WEBHOOK_SECRET', '').strip()
+# Optional: return-redirect secret (hrs_...). When blank it is read from the API.
+HUUBAL_RETURN_SECRET = os.environ.get('HUUBAL_RETURN_SECRET', '').strip()
+try:
+    HUUBAL_TIMEOUT = float(os.environ.get('HUUBAL_TIMEOUT', '10'))
+except ValueError:
+    HUUBAL_TIMEOUT = 10.0
+# The frontend method id that routes through Huubal
+HUUBAL_PAYMENT_METHOD_ID = os.environ.get('HUUBAL_PAYMENT_METHOD_ID', 'huubal').strip() or 'huubal'
+
 # Transport constants
 FERRY_PRICE = 700
 TRAIN_PRICE = 500

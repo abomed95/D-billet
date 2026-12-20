@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { CreditCard, CheckCircle, Loader2, ArrowLeft, Shield } from 'lucide-react';
@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
+import { usePaymentConfig, withGateways, defaultPaymentMethod, redirectMessage } from '../lib/payments';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -44,6 +45,13 @@ const CheckoutPage = () => {
   
   const [step, setStep] = useState(1);
   const [paymentMethod, setPaymentMethod] = useState('waafi');
+  const paymentConfig = usePaymentConfig();
+  const paymentMethods = withGateways(PAYMENT_METHODS, paymentConfig);
+
+  // Preselect Huubal when it is the only live gateway.
+  useEffect(() => {
+    if (paymentConfig) setPaymentMethod(defaultPaymentMethod(paymentConfig));
+  }, [paymentConfig]);
   const [payerPhone, setPayerPhone] = useState('');
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState(null);
@@ -75,7 +83,7 @@ const CheckoutPage = () => {
 
       // Real payment gateway (WaafiPay): redirect to the hosted payment page.
       if (response.data?.requires_payment && response.data?.payment_url) {
-        toast.info('Redirection vers WaafiPay...');
+        toast.info(redirectMessage(paymentMethod));
         window.location.href = response.data.payment_url;
         return;
       }
@@ -124,7 +132,7 @@ const CheckoutPage = () => {
             </h2>
             
             <div className="grid gap-4">
-              {PAYMENT_METHODS.map((method) => (
+              {paymentMethods.map((method) => (
                 <button
                   key={method.id}
                   onClick={() => method.available && setPaymentMethod(method.id)}
@@ -141,11 +149,15 @@ const CheckoutPage = () => {
                   <div
                     className="w-16 h-16 rounded-xl flex items-center justify-center bg-white overflow-hidden p-2"
                   >
-                    <img
-                      src={method.logo}
-                      alt={method.name}
-                      className={`w-full h-full object-contain ${!method.available ? 'grayscale' : ''}`}
-                    />
+                    {method.Icon ? (
+                      <method.Icon className="w-full h-full text-green-600" aria-label={method.name} />
+                    ) : (
+                      <img
+                        src={method.logo}
+                        alt={method.name}
+                        className={`w-full h-full object-contain ${!method.available ? 'grayscale' : ''}`}
+                      />
+                    )}
                   </div>
                   <div className="text-left flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -229,11 +241,12 @@ const CheckoutPage = () => {
           <div className="panel p-12 rounded-xl text-center animate-fade-in">
             <Loader2 className="w-16 h-16 mx-auto text-green-400 animate-spin mb-6" />
             <h2 className="font-unbounded font-bold text-2xl text-white mb-3">
-              Confirmez sur votre téléphone
+              {paymentMethod === 'huubal' ? 'Redirection vers Huubal' : 'Confirmez sur votre téléphone'}
             </h2>
             <p className="text-gray-400">
-              Une demande de paiement Waafi a été envoyée à votre téléphone.
-              Validez-la avec votre code PIN pour finaliser.
+              {paymentMethod === 'huubal'
+                ? 'Vous allez choisir D-Money ou Waafi sur la page de paiement Huubal.'
+                : 'Une demande de paiement Waafi a été envoyée à votre téléphone. Validez-la avec votre code PIN pour finaliser.'}
             </p>
           </div>
         )}

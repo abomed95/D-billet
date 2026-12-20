@@ -28,11 +28,11 @@ const PaymentResultPage = () => {
       return;
     }
     try {
-      // If not yet resolved, ask the backend to (re)verify against WaafiPay.
+      // If not yet resolved, ask the backend to (re)verify with the payment provider.
       if (initialStatus === 'pending' || initialStatus === 'unknown') {
         try {
           await axios.post(
-            `${API}/payments/waafi/verify?reference_id=${encodeURIComponent(reference)}`,
+            `${API}/payments/verify?reference_id=${encodeURIComponent(reference)}`,
             {},
             { headers: getAuthHeaders() }
           );
@@ -47,7 +47,7 @@ const PaymentResultPage = () => {
       setPayment(data);
       setStatus(data.status || 'unknown');
     } catch (error) {
-      // Fall back to whatever WaafiPay told us in the redirect.
+      // Fall back to whatever the provider told us in the redirect.
       setStatus(['paid', 'cancelled', 'pending'].includes(initialStatus) ? initialStatus : 'error');
     }
   }, [reference, initialStatus, getAuthHeaders]);
@@ -71,7 +71,7 @@ const PaymentResultPage = () => {
         {status === 'loading' && (
           <div className="panel p-12 rounded-xl text-center">
             <Loader2 className="w-16 h-16 mx-auto text-green-400 animate-spin mb-6" />
-            <p className="text-gray-300">Vérification de votre paiement WaafiPay...</p>
+            <p className="text-gray-300">Vérification de votre paiement...</p>
           </div>
         )}
 

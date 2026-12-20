@@ -7,7 +7,7 @@ import uuid
 
 from config import db
 from models import CartItemAdd, CheckoutRequest
-from services import build_qr_payload, release_event_seats, reserve_event_seats, get_current_user, waafipay, start_waafi_payment, pay_with_waafi_wallet
+from services import build_qr_payload, release_event_seats, reserve_event_seats, get_current_user, waafipay, start_waafi_payment, pay_with_waafi_wallet, start_huubal_payment, select_payment_provider
 
 router = APIRouter(tags=["Cart"])
 
@@ -142,20 +142,14 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
     discount = 0
     promo_code = cart.get("promo_code") or checkout_data.promo_code
 
-    # Route "waafi" through the real WaafiPay gateway when it is configured.
-    # Any other method (or an unconfigured gateway) keeps the legacy behaviour
-    # of issuing valid tickets immediately (simulated payment).
-    use_waafi = (
-        waafipay.is_available()
-        and checkout_data.payment_method == "waafi"
-    )
-
-    # Only WaafiPay is live for now; D-Money and CAC Pay are not yet available.
-    if waafipay.is_available() and checkout_data.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
+    # Route "waafi" / "huubal" through their real gateway when configured.
+    # With no gateway configured, the legacy behaviour (valid tickets issued
+    # immediately, simulated payment) is kept. A method that is not live while
+    # a gateway is raises HTTP 400.
+    provider = select_payment_provider(checkout_data.payment_method)
+    use_waafi = provider == "waafi"
+    use_huubal = provider == "huubal"
+    use_gateway = provider is not None
 
     # Direct wallet debit requires the customer's Waafi number up front.
     if use_waafi and waafipay.is_api_configured():
@@ -178,9 +172,9 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
                 discount = int(total * promo["discount_value"] / 100)
             else:
                 discount = min(promo["discount_value"], total)
-            # For simulated payments the promo is consumed immediately; for the
-            # WaafiPay flow it is recorded only after the payment is confirmed.
-            if not use_waafi:
+            # For simulated payments the promo is consumed immediately; for a
+            # gateway flow it is recorded only after the payment is confirmed.
+            if not use_gateway:
                 await db.promo_codes.update_one(
                     {"code": promo_code.upper()},
                     {"$inc": {"uses": 1, "total_sales": total - discount}}
@@ -188,8 +182,8 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
 
     final_total = total - discount
 
-    ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    ticket_status = "pending" if use_gateway else "valid"
+    payment_status = "pending" if use_gateway else "simulated"
     ticket_ids = []
     sold_adjustments = []
 
@@ -303,6 +297,30 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
         )
         return {
             "message": "Redirection vers le paiement WaafiPay",
+            "requires_payment": True,
+            "payment_url": payment["payment_url"],
+            "reference_id": payment["reference_id"],
+            "tickets": [{"id": t["id"], "event_title": t["event_title"], "ticket_type": t["ticket_type"]} for t in tickets_created],
+            "total": total,
+            "discount": discount,
+            "final_total": final_total,
+            "payment_method": checkout_data.payment_method,
+        }
+
+    if use_huubal:
+        event_titles = ", ".join(sorted({t["event_title"] for t in tickets_created}))
+        payment = await start_huubal_payment(
+            user=user,
+            source="event",
+            amount=final_total,
+            ticket_ids=ticket_ids,
+            description=f"D-Billet - {event_titles}"[:255],
+            promo_code=promo_code if promo else None,
+            sold_adjustments=sold_adjustments,
+            clear_cart=True,
+        )
+        return {
+            "message": "Redirection vers le paiement Huubal",
             "requires_payment": True,
             "payment_url": payment["payment_url"],
             "reference_id": payment["reference_id"],
