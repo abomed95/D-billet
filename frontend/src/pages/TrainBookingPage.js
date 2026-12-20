@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import Seo from '../components/Seo';
 import { API_BASE } from '../lib/api';
 import { absoluteUrl } from '../lib/seo';
+import { usePaymentConfig, withGateways, defaultPaymentMethod, redirectMessage } from '../lib/payments';
 
 const API = API_BASE;
 
@@ -28,6 +29,12 @@ const TrainBookingPage = () => {
   ]);
   
   const [paymentMethod, setPaymentMethod] = useState('waafi');
+  const paymentConfig = usePaymentConfig();
+
+  // Preselect Huubal when it is the only live gateway.
+  useEffect(() => {
+    if (paymentConfig) setPaymentMethod(defaultPaymentMethod(paymentConfig));
+  }, [paymentConfig]);
   const [payerPhone, setPayerPhone] = useState('');
   const [booking, setBooking] = useState(false);
   const [publicAnnouncements, setPublicAnnouncements] = useState([]);
@@ -159,7 +166,7 @@ const TrainBookingPage = () => {
 
       // Real payment gateway (WaafiPay): redirect to the hosted payment page.
       if (response.data?.requires_payment && response.data?.payment_url) {
-        toast.info('Redirection vers WaafiPay...');
+        toast.info(redirectMessage(paymentMethod));
         window.location.href = response.data.payment_url;
         return;
       }
@@ -427,11 +434,11 @@ const TrainBookingPage = () => {
 
               <h3 className="text-white font-semibold mb-4">Sélectionnez votre moyen de paiement</h3>
               <div className="grid grid-cols-3 gap-3">
-                {[
+                {withGateways([
                   { id: 'waafi', name: 'WaafiPay', hint: 'Sécurisé', logo: '/images/waafi-logo.png', available: true },
                   { id: 'dmoney', name: 'D-Money', hint: 'Bientôt', logo: '/images/dmoney-logo.png', available: false },
                   { id: 'cacbank', name: 'CAC Pay', hint: 'Bientôt', logo: '/images/cac-bank-logo.webp', available: false }
-                ].map((method) => (
+                ], paymentConfig).map((method) => (
                   <button
                     key={method.id}
                     onClick={() => method.available && setPaymentMethod(method.id)}
@@ -447,7 +454,11 @@ const TrainBookingPage = () => {
                     data-testid={`payment-${method.id}`}
                   >
                     <div className="w-12 h-12 rounded-lg bg-white flex items-center justify-center p-1.5 overflow-hidden">
-                      <img src={method.logo} alt={method.name} className={`w-full h-full object-contain ${!method.available ? 'grayscale' : ''}`} />
+                      {method.Icon ? (
+                        <method.Icon className="w-full h-full text-green-600" aria-label={method.name} />
+                      ) : (
+                        <img src={method.logo} alt={method.name} className={`w-full h-full object-contain ${!method.available ? 'grayscale' : ''}`} />
+                      )}
                     </div>
                     <span className="text-white font-semibold text-xs">
                       {method.name}
