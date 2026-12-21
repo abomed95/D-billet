@@ -315,7 +315,7 @@ const AdminTransport = () => {
                   {settings.train.active ? 'Actif' : 'Suspendu'}
                 </span>
                 <Switch
- aria-label="Service train"
+                  aria-label="Service train"
                   checked={settings.train.active}
                   onCheckedChange={(checked) => saveTrainSettings({ active: checked })}
                 />
@@ -385,7 +385,7 @@ const AdminTransport = () => {
                   {settings.ferry.active ? 'Actif' : 'Suspendu'}
                 </span>
                 <Switch
- aria-label="Service ferry"
+                  aria-label="Service ferry"
                   checked={settings.ferry.active}
                   onCheckedChange={(checked) => saveFerrySettings({ active: checked })}
                 />
@@ -426,7 +426,7 @@ const AdminTransport = () => {
                     {/* Day name + Toggle */}
                     <div className="flex items-center gap-3 min-w-[140px]">
                       <Switch
- aria-label={`Service du ${day.day_label.toLowerCase()}`}
+                  aria-label={`Service du ${day.day_label.toLowerCase()}`}
                         checked={day.active}
                         onCheckedChange={(checked) => setDay(index, { active: checked, ...(checked && !day.destination ? { destination: 'Tadjoura', departure_time: '08:00', return_time: '12:00' } : {}) })}
                         data-testid={`ferry-toggle-${day.day}`}
@@ -548,7 +548,7 @@ const AdminTransport = () => {
                             {staff.active ? 'Actif' : 'Inactif'}
                           </span>
                           <Switch
- aria-label={`Compte de ${staff.full_name} actif`}
+                  aria-label={`Compte de ${staff.full_name} actif`}
                             checked={staff.active}
                             onCheckedChange={() => handleToggleStaffActive(staff.id, staff.active)}
                           />

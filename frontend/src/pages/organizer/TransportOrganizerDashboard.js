@@ -871,7 +871,7 @@ const TransportOrganizerDashboard = () => {
                           <p className="text-foreground font-medium">Service actif</p>
                           <p className="text-muted-foreground text-sm">Couper la vente si besoin</p>
                         </div>
-                        <Switch checked={trainActive} onCheckedChange={setTrainActive} />
+                        <Switch aria-label="Service train actif" checked={trainActive} onCheckedChange={setTrainActive} />
                       </div>
                     </>
                   )}
@@ -1058,7 +1058,7 @@ const TransportOrganizerDashboard = () => {
                       <p className="text-foreground text-sm">Annonce active</p>
                       <p className="text-muted-foreground text-xs">Visible dans le parcours de reservation</p>
                     </div>
-                    <Switch
+                    <Switch aria-label="Annonce active"
                       checked={announcementForm.active}
                       onCheckedChange={(checked) =>
                         setAnnouncementForm((current) => ({ ...current, active: checked }))

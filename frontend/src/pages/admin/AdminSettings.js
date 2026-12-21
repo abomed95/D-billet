@@ -342,7 +342,7 @@ const AdminSettings = () => {
               <div className="flex items-center gap-3">
                 <span className="text-muted-foreground text-sm">{settings.banner_active ? 'Active' : 'Inactive'}</span>
                 <Switch
- aria-label="Afficher la bannière"
+                  aria-label="Afficher la bannière"
                   checked={settings.banner_active}
                   onCheckedChange={(checked) => saveSettings('banner_active', checked)}
                 />

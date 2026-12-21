@@ -319,7 +319,7 @@ const OrganizerStaff = () => {
                       <span className={`text-sm ${staff.active ? 'text-success' : 'text-destructive'}`}>
                         {staff.active ? 'Actif' : 'Inactif'}
                       </span>
-                      <Switch
+                      <Switch aria-label={`Compte de ${staff.full_name} actif`}
                         checked={staff.active}
                         onCheckedChange={() => handleToggleActive(staff.id, staff.active)}
                       />
