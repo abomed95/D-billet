@@ -1,314 +1,140 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { Download, Calendar, Clock, MapPin, User, ArrowLeft, CheckCircle, XCircle, Train, Ship, Share2, MessageCircle } from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Skeleton } from '../components/ui/skeleton';
-import { useAuth } from '../context/AuthContext';
+import { QRCodeSVG } from 'qrcode.react';
+import { ArrowLeft, Download, MessageCircle, Share2, TicketX, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
+import EmptyState from '../components/EmptyState';
+import { useAuth } from '../context/AuthContext';
+import { API_BASE } from '../lib/api';
+import { apiError } from '../lib/apiError';
+import { serviceOf } from '../lib/catalog';
+import { formatDateTime, formatDayLong, formatPrice } from '../lib/format';
+import { cachedTicket } from '../lib/ticketCache';
+import { TICKET_STATUS, ticketStatus } from '../lib/ticketStatus';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const Info = ({ label, children, wide }) => (children ? <div className={wide ? 'col-span-2' : ''}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="font-bold">{children}</dd></div> : null);
 
 const TicketViewPage = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const { token, getAuthHeaders } = useAuth();
-  
+  const { user, token, getAuthHeaders } = useAuth();
   const [ticket, setTicket] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState('loading'); // loading | ready | offline | missing | error
   const [downloading, setDownloading] = useState(false);
 
-  const fetchTicket = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
-      const response = await axios.get(`${API}/tickets/${id}/view`);
-      setTicket(response.data);
+      const { data } = await axios.get(`${API_BASE}/tickets/${encodeURIComponent(id)}/view`);
+      setTicket(data);
+      setState('ready');
     } catch (error) {
-      console.error('Failed to fetch ticket:', error);
-      toast.error('Billet non trouvé');
-      navigate('/');
-    } finally {
-      setLoading(false);
+      if (error.response?.status === 404) {
+        setState('missing');
+        return;
+      }
+      const saved = cachedTicket(id);
+      setTicket(saved);
+      setState(saved ? 'offline' : 'error');
     }
-  }, [id, navigate]);
+  }, [id]);
 
   useEffect(() => {
-    fetchTicket();
-  }, [fetchTicket]);
+    load();
+  }, [load]);
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('fr-DJ').format(price) + ' DJF';
-  };
+  if (state === 'loading') return <div className="container-page max-w-md py-10"><div className="h-[560px] animate-pulse rounded-3xl bg-secondary" role="status" aria-label="Chargement du billet" /></div>;
+  if (!ticket) {
+    return (
+      <div className="container-page max-w-xl py-16">
+        <EmptyState icon={state === 'missing' ? TicketX : WifiOff} title={state === 'missing' ? 'Billet introuvable' : 'Billet indisponible hors ligne'} action={state === 'missing' ? <Link to="/my-tickets" className="btn btn-primary">Mes billets</Link> : <button type="button" onClick={load} className="btn btn-primary">Réessayer</button>}>
+          {state === 'missing' ? "Vérifiez le lien reçu, ou retrouvez vos billets dans votre espace." : "Ce billet n'est pas enregistré sur ce téléphone. Connectez-vous à internet pour l'afficher."}
+        </EmptyState>
+      </div>
+    );
+  }
 
-  const downloadPDF = async () => {
-    if (!token) {
-      toast.error('Connectez-vous pour télécharger le PDF');
-      return;
-    }
+  const status = ticketStatus(ticket);
+  const { label, badge, hint } = TICKET_STATUS[status];
+  const service = serviceOf(ticket);
+  const isTrip = ticket.type === 'train' || ticket.type === 'ferry';
+  const reference = ticket.id.slice(0, 8).toUpperCase();
+  const url = `${window.location.origin}/ticket/${ticket.id}`;
+  const message = `Mon billet D-BILLET : ${ticket.event_title}, ${formatDayLong(ticket.event_date)}${ticket.event_time ? ` à ${ticket.event_time}` : ''}. ${url}`;
+
+  const download = async () => {
     setDownloading(true);
     try {
-      const response = await axios.get(`${API}/tickets/${id}/pdf`, {
-        headers: getAuthHeaders(),
-        responseType: 'blob'
-      });
-      
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const { data } = await axios.get(`${API_BASE}/tickets/${ticket.id}/pdf`, { headers: getAuthHeaders(), responseType: 'blob' });
+      const href = URL.createObjectURL(data);
       const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `billet-${id.slice(0, 8)}.pdf`);
-      document.body.appendChild(link);
+      link.href = href;
+      link.download = `billet-${reference}.pdf`;
       link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      
-      toast.success('PDF téléchargé');
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
     } catch (error) {
-      toast.error('Erreur lors du téléchargement');
+      toast.error(error.response?.status === 403 ? "Ce billet appartient à un autre compte." : apiError(error, "Le PDF n'a pas pu être téléchargé."));
     } finally {
       setDownloading(false);
     }
   };
 
-  const shareOnWhatsApp = () => {
-    if (ticket?.whatsapp_url) {
-      window.open(ticket.whatsapp_url, '_blank');
-    } else {
-      const shareUrl = `${window.location.origin}/ticket/${id}`;
-      const text = `🎫 Mon billet D-Billet\n\n${ticket?.event_title}\n📅 ${ticket?.event_date} à ${ticket?.event_time}\n📍 ${ticket?.event_venue}\n\n${shareUrl}`;
-      const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
-      window.open(whatsappUrl, '_blank');
-    }
-    toast.success('Ouverture de WhatsApp...');
-  };
-
-  const shareNative = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `Billet - ${ticket?.event_title}`,
-          text: `Mon billet pour ${ticket?.event_title} le ${ticket?.event_date}`,
-          url: window.location.href
-        });
-      } catch (error) {
-        if (error.name !== 'AbortError') {
-          toast.error('Erreur de partage');
-        }
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'Billet D-BILLET', text: message });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast.success('Lien du billet copié');
       }
-    } else {
-      // Fallback: copy link
-      navigator.clipboard.writeText(window.location.href);
-      toast.success('Lien copié!');
+    } catch (error) {
+      if (error.name !== 'AbortError') toast.error("Le partage n'a pas fonctionné.");
     }
   };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen py-8 px-4">
-        <div className="max-w-lg mx-auto">
-          <Skeleton className="h-[600px] rounded-3xl" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!ticket) return null;
-
-  const getTicketColor = () => {
-    if (ticket.type === 'train') return 'from-train to-yellow-600';
-    if (ticket.type === 'ferry') return 'from-ferry to-cyan-600';
-    return 'from-green-500 to-green-700';
-  };
-
-  const TicketIcon = ticket.type === 'train' ? Train : ticket.type === 'ferry' ? Ship : null;
 
   return (
-    <div className="min-h-screen py-8 px-4">
-      <div className="max-w-lg mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2 panel rounded-full"
-            data-testid="back-btn"
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <h1 className="font-unbounded font-bold text-xl text-white">Votre Billet</h1>
-          <div className="flex gap-2">
-            <button
-              onClick={shareNative}
-              className="p-2 panel rounded-full hover:bg-white/10"
-              title="Partager"
-            >
-              <Share2 size={20} className="text-gray-400" />
-            </button>
-          </div>
-        </div>
+    <div className="container-page max-w-md py-6 md:py-10">
+      <Link to={user ? '/my-tickets' : '/'} className="link inline-flex min-h-[44px] items-center gap-2" data-testid="back-btn"><ArrowLeft size={18} aria-hidden="true" /> {user ? 'Mes billets' : 'Accueil'}</Link>
+      {state === 'offline' && <p className="notice my-3 notice-warning" role="status"><WifiOff size={20} aria-hidden="true" className="mt-0.5 shrink-0" /> Billet affiché depuis votre téléphone. Son statut sera actualisé à la prochaine connexion.</p>}
 
-        {/* Ticket Card */}
-        <div className="bg-[#0F0F12] rounded-3xl overflow-hidden border border-white/10">
-          {/* Header */}
-          <div className={`bg-gradient-to-r ${getTicketColor()} p-6 text-white`}>
-            <div className="flex items-center justify-between mb-4">
-              <span className="font-unbounded font-bold text-2xl">D-BILLET</span>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold
-                ${ticket.status === 'used' ? 'bg-gray-600 text-gray-300' : 'bg-white/20 text-white'}`}>
-                {ticket.status === 'used' ? 'Utilisé' : 'Valide'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {TicketIcon && <TicketIcon size={24} />}
-              <h2 className="font-unbounded font-bold text-xl" data-testid="ticket-title">
-                {ticket.event_title}
-              </h2>
-            </div>
-            {ticket.ticket_type && (
-              <span className="inline-block mt-2 px-3 py-1 bg-white/20 rounded-full text-sm">
-                {ticket.ticket_type}
-              </span>
-            )}
-          </div>
-
-          {/* Perforated line */}
-          <div className="relative h-6 bg-[#0F0F12]">
-            <div className="absolute left-0 w-6 h-6 bg-[#050505] rounded-full -translate-x-1/2 top-0" />
-            <div className="absolute right-0 w-6 h-6 bg-[#050505] rounded-full translate-x-1/2 top-0" />
-            <div className="border-t-2 border-dashed border-white/20 absolute w-full top-3 mx-6" style={{ width: 'calc(100% - 48px)', left: '24px' }} />
-          </div>
-
-          {/* Details */}
-          <div className="p-6 space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex items-center gap-3">
-                <Calendar className="text-green-400" size={20} />
-                <div>
-                  <p className="text-xs text-gray-500">Date</p>
-                  <p className="font-medium text-white">{ticket.event_date}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Clock className="text-green-400" size={20} />
-                <div>
-                  <p className="text-xs text-gray-500">Heure</p>
-                  <p className="font-medium text-white">{ticket.event_time}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <MapPin className="text-green-400" size={20} />
-              <div>
-                <p className="text-xs text-gray-500">Lieu</p>
-                <p className="font-medium text-white">{ticket.event_venue}</p>
-              </div>
-            </div>
-
-            {(ticket.passenger_name || ticket.holder_name) && (
-              <div className="flex items-center gap-3">
-                <User className="text-green-400" size={20} />
-                <div>
-                  <p className="text-xs text-gray-500">{ticket.type ? 'Passager' : 'Titulaire'}</p>
-                  <p className="font-medium text-white">{ticket.passenger_name || ticket.holder_name}</p>
-                </div>
-              </div>
-            )}
-
-            {ticket.passenger_id && (
-              <div className="text-sm text-gray-400">
-                ID: {ticket.passenger_id}
-              </div>
-            )}
-
-            {/* Price */}
-            <div className="pt-4 border-t border-white/10">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500">Prix</span>
-                <span className="font-mono font-bold text-xl text-green-400">
-                  {formatPrice(ticket.price)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Perforated line */}
-          <div className="relative h-6 bg-[#0F0F12]">
-            <div className="absolute left-0 w-6 h-6 bg-[#050505] rounded-full -translate-x-1/2 top-0" />
-            <div className="absolute right-0 w-6 h-6 bg-[#050505] rounded-full translate-x-1/2 top-0" />
-            <div className="border-t-2 border-dashed border-white/20 absolute w-full top-3 mx-6" style={{ width: 'calc(100% - 48px)', left: '24px' }} />
-          </div>
-
-          {/* QR Code */}
-          <div className="p-8 flex flex-col items-center bg-white">
-            {ticket.qr_code_image ? (
-              <img src={ticket.qr_code_image} alt="QR Code" className="w-48 h-48" data-testid="qr-code" />
-            ) : (
-              <div 
-                className="w-48 h-48 bg-gray-200 flex items-center justify-center rounded-xl"
-                data-testid="qr-code"
-              >
-                <p className="text-gray-500 text-sm text-center px-4">
-                  QR Code: {ticket.qr_code_data}
-                </p>
-              </div>
-            )}
-            <p className="text-xs text-gray-600 mt-4 text-center">
-              Présentez ce QR code à l'entrée
-            </p>
-            <p className="text-xs text-gray-400 font-mono mt-1">
-              {ticket.qr_code_data}
-            </p>
-          </div>
-        </div>
-
-        {/* Status Indicator */}
-        {ticket.status !== 'used' ? (
-          <div className="flex items-center gap-3 mt-6 p-4 rounded-xl bg-green-500/10 border border-green-500/20">
-            <CheckCircle className="text-green-500" size={24} />
-            <div>
-              <p className="font-semibold text-white">Billet valide</p>
-              <p className="text-sm text-gray-400">
-                Présentez ce billet à l'entrée
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 mt-6 p-4 rounded-xl bg-gray-500/10 border border-gray-500/20">
-            <XCircle className="text-gray-500" size={24} />
-            <div>
-              <p className="font-semibold text-white">Billet utilisé</p>
-              <p className="text-sm text-gray-400">
-                Ce billet a déjà été scanné
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="mt-6 space-y-3">
-          {/* WhatsApp Share Button */}
-          <Button
-            onClick={shareOnWhatsApp}
-            className="w-full h-14 text-lg gap-2 bg-[#25D366] hover:bg-[#20BD5C] text-white"
-            data-testid="whatsapp-share-btn"
-          >
-            <MessageCircle size={20} />
-            Partager sur WhatsApp
-          </Button>
-
-          {/* Download PDF */}
-          {token && (
-            <Button
-              onClick={downloadPDF}
-              disabled={downloading}
-              className="w-full h-14 text-lg gap-2 border-green-500 text-green-400 hover:bg-green-500/20"
-              variant="outline"
-              data-testid="download-pdf-btn"
-            >
-              <Download size={20} />
-              {downloading ? 'Téléchargement...' : 'Télécharger en PDF'}
-            </Button>
+      <article className="mt-2 overflow-hidden rounded-3xl bg-white shadow-[0_24px_48px_-24px_rgba(16,27,53,0.35)]" data-testid="ticket-card" data-status={status}>
+        <header className={`${service.bg} p-6 text-white`}>
+          <p className="flex items-center gap-2 font-semibold"><service.icon size={18} aria-hidden="true" /> {service.label}</p>
+          <h1 className="mt-2 text-2xl font-extrabold leading-tight">{ticket.event_title}</h1>
+        </header>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 p-6 pb-4">
+          <Info label="Date" wide>{formatDayLong(ticket.event_date)}</Info>
+          <Info label={isTrip ? 'Départ' : 'Heure'}>{ticket.event_time}</Info>
+          <Info label={ticket.trip_type ? 'Sens' : 'Billet'}>{ticket.trip_type ? (ticket.trip_type === 'aller' ? 'Aller' : 'Retour vers Djibouti') : ticket.ticket_type}</Info>
+          <Info label={isTrip ? 'Embarquement' : 'Lieu'} wide>{ticket.trip_type === 'retour' ? ticket.destination : ticket.event_venue}</Info>
+          <Info label="Voyageur">{ticket.passenger_name}</Info>
+          <Info label="Prix">{ticket.price > 0 ? formatPrice(ticket.price) : 'Gratuit'}</Info>
+        </dl>
+        <div className="perforation"><i /><i /></div>
+        <div className="flex flex-col items-center px-6 pb-7 pt-3 text-center">
+          <span className={`badge !px-4 !py-1.5 !text-sm ${badge}`} data-testid="ticket-status">{label}</span>
+          {status === 'valid' ? (
+            // Black on white with a quiet zone: what scanners read best.
+            <div className="mt-4 bg-white p-3"><QRCodeSVG value={ticket.qr_code_data} size={232} level="M" marginSize={2} title="QR code du billet" data-testid="ticket-qr" /></div>
+          ) : (
+            <p className="mt-4 flex min-h-[120px] items-center font-semibold text-muted-foreground">{hint}</p>
           )}
+          {status === 'valid' && <p className="text-sm text-muted-foreground">{hint}</p>}
+          {ticket.used_at && <p className="mt-1 text-sm text-muted-foreground">Contrôlé le {formatDateTime(ticket.used_at)}</p>}
+          <p className="mt-3 text-sm">Référence <strong className="tracking-wide">{reference}</strong></p>
         </div>
-      </div>
+      </article>
+
+      {['valid', 'used'].includes(status) && (
+        <div className="mt-6 grid gap-3">
+          {token && <button type="button" onClick={download} disabled={downloading} className="btn btn-primary" data-testid="download-pdf-btn"><Download size={18} aria-hidden="true" /> {downloading ? 'Préparation du PDF…' : 'Télécharger en PDF'}</button>}
+          {status === 'valid' && (
+            <div className="grid grid-cols-2 gap-3">
+              <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" className="btn btn-secondary" data-testid="whatsapp-btn"><MessageCircle size={18} aria-hidden="true" /> WhatsApp</a>
+              <button type="button" onClick={share} className="btn btn-secondary"><Share2 size={18} aria-hidden="true" /> Partager</button>
+            </div>
+          )}
+          {status === 'valid' && <p className="text-center text-sm leading-6 text-muted-foreground">Ne partagez ce billet qu'avec la personne qui va l'utiliser : le QR code ne passe qu'une fois.</p>}
+        </div>
+      )}
     </div>
   );
 };

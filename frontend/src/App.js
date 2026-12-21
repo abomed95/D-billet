@@ -1,10 +1,12 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { StaffAuthProvider } from "./context/StaffAuthContext";
 import Seo from "./components/Seo";
+import { LogoMark } from "./components/brand/Logo";
+import { isPrerender } from "./lib/api";
 
 // Public pages stay eagerly imported: react-snap prerenders them, and a
 // deferred chunk would leave the prerendered HTML out of step with
@@ -12,20 +14,35 @@ import Seo from "./components/Seo";
 import HomePage from "./pages/HomePage";
 import EventsPage from "./pages/EventsPage";
 import EventDetailPage from "./pages/EventDetailPage";
-import CartPage from "./pages/CartPage";
-import CheckoutPage from "./pages/CheckoutPage";
-import PaymentResultPage from "./pages/PaymentResultPage";
-import TicketViewPage from "./pages/TicketViewPage";
-import MyTicketsPage from "./pages/MyTicketsPage";
-import AuthPage from "./pages/AuthPage";
 import TrainBookingPage from "./pages/TrainBookingPage";
 import FerryBookingPage from "./pages/FerryBookingPage";
-import TermsPage from "./pages/TermsPage";
 import LegalPage from "./pages/LegalPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import OrganisersPage from "./pages/OrganisersPage";
+import HelpPage from "./pages/HelpPage";
+import AboutPage from "./pages/AboutPage";
 
 // Layout
 import MainLayout from "./layouts/MainLayout";
+
+// Account and purchase screens: never prerendered, so they can wait. One chunk,
+// fetched ahead of time once the home page is idle (see AppRoutes).
+const loadAccount = {
+  auth: () => import(/* webpackChunkName: "account" */ "./pages/AuthPage"),
+  cart: () => import(/* webpackChunkName: "account" */ "./pages/CartPage"),
+  checkout: () => import(/* webpackChunkName: "account" */ "./pages/CheckoutPage"),
+  result: () => import(/* webpackChunkName: "account" */ "./pages/PaymentResultPage"),
+  ticket: () => import(/* webpackChunkName: "account" */ "./pages/TicketViewPage"),
+  tickets: () => import(/* webpackChunkName: "account" */ "./pages/MyTicketsPage"),
+  account: () => import(/* webpackChunkName: "account" */ "./pages/AccountPage"),
+};
+const AuthPage = lazy(loadAccount.auth);
+const CartPage = lazy(loadAccount.cart);
+const CheckoutPage = lazy(loadAccount.checkout);
+const PaymentResultPage = lazy(loadAccount.result);
+const TicketViewPage = lazy(loadAccount.ticket);
+const MyTicketsPage = lazy(loadAccount.tickets);
+const AccountPage = lazy(loadAccount.account);
 
 // Admin area. These share one chunk name so the whole area arrives in a
 // single request instead of nine: latency hurts more than bytes on 3G.
@@ -55,6 +72,12 @@ const AdminSettings = lazy(() =>
 );
 const AdminTransport = lazy(() =>
   import(/* webpackChunkName: "admin" */ "./pages/admin/AdminTransport")
+);
+const AdminPayments = lazy(() =>
+  import(/* webpackChunkName: "admin" */ "./pages/admin/AdminPayments")
+);
+const AdminPartners = lazy(() =>
+  import(/* webpackChunkName: "admin" */ "./pages/admin/AdminPartners")
 );
 const AdminLayout = lazy(() =>
   import(/* webpackChunkName: "admin" */ "./layouts/AdminLayout")
@@ -104,24 +127,23 @@ const ScannerPage = lazy(() =>
 // being restored. Identical markup in both cases, so a slow connection does
 // not flash one layout and then another.
 const LoadingScreen = () => (
-  <div className="min-h-screen bg-[#050505] flex items-center justify-center">
-    <div className="text-center">
-      <div className="font-unbounded font-bold text-3xl bg-gradient-to-r from-gold to-yellow-300 bg-clip-text text-transparent mb-2">D-BILLET</div>
-      <div className="animate-pulse text-gray-400">Chargement...</div>
-    </div>
+  <div className="flex min-h-[70vh] items-center justify-center" role="status">
+    <LogoMark className="h-12 w-12 animate-pulse text-primary" />
+    <span className="sr-only">Chargement</span>
   </div>
 );
 
 // Protected Route Component
 const ProtectedRoute = ({ children, adminOnly = false, organizerOnly = false }) => {
   const { user, loading, isAdmin, isOrganizer } = useAuth();
+  const { pathname, search } = useLocation();
 
   if (loading) {
     return <LoadingScreen />;
   }
   
   if (!user) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to={`/auth?next=${encodeURIComponent(pathname + search)}`} replace />;
   }
   
   // Admin only routes - STRICT: only admin role
@@ -141,7 +163,7 @@ function RouteMetadata() {
   const location = useLocation();
   const pathname = location.pathname;
   const noIndexPrefixes = ["/admin", "/organizer", "/staff", "/controle"];
-  const noIndexExact = ["/auth", "/cart", "/checkout", "/payment/result", "/my-tickets", "/scan", "/transport-organizer"];
+  const noIndexExact = ["/auth", "/cart", "/checkout", "/payment/result", "/my-tickets", "/compte", "/scan", "/transport-organizer"];
   const isNoIndex =
     noIndexExact.includes(pathname) ||
     noIndexPrefixes.some((prefix) => pathname.startsWith(prefix)) ||
@@ -153,8 +175,8 @@ function RouteMetadata() {
 
   return (
     <Seo
-      title="Espace prive"
-      description="Section privee de D-Billet reservee a l'authentification, aux achats ou a l'administration."
+      title="Espace privé"
+      description="Section privée de D-BILLET."
       path={pathname}
       robots="noindex, nofollow, noarchive"
     />
@@ -162,6 +184,14 @@ function RouteMetadata() {
 }
 
 function AppRoutes() {
+  // Offline, a chunk never fetched is a page that never opens. Bring the ticket
+  // screens in while the network is there, once the page has settled.
+  useEffect(() => {
+    if (isPrerender) return undefined;
+    const timer = setTimeout(() => loadAccount.ticket().catch(() => undefined), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <>
       <RouteMetadata />
@@ -177,7 +207,10 @@ function AppRoutes() {
           <Route path="ferry" element={<FerryBookingPage />} />
           <Route path="ticket/:id" element={<TicketViewPage />} />
           <Route path="payment/result" element={<PaymentResultPage />} />
-          <Route path="terms" element={<TermsPage />} />
+          <Route path="terms" element={<LegalPage page="terms" />} />
+          <Route path="organisateurs" element={<OrganisersPage />} />
+          <Route path="aide" element={<HelpPage />} />
+          <Route path="a-propos" element={<AboutPage />} />
           <Route path="legal/:page" element={<LegalPage />} />
           <Route path="privacy" element={<Navigate to="/legal/privacy" replace />} />
         </Route>
@@ -190,6 +223,7 @@ function AppRoutes() {
           <Route path="cart" element={<CartPage />} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="my-tickets" element={<MyTicketsPage />} />
+          <Route path="compte" element={<AccountPage />} />
         </Route>
         
         {/* Organizer Routes */}
@@ -222,6 +256,8 @@ function AppRoutes() {
           <Route path="events" element={<AdminEvents />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="transactions" element={<AdminTransactions />} />
+          <Route path="payments" element={<AdminPayments />} />
+          <Route path="partners" element={<AdminPartners />} />
           <Route path="payouts" element={<AdminPayouts />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="transport" element={<AdminTransport />} />
@@ -229,10 +265,10 @@ function AppRoutes() {
           <Route path="organizers" element={<AdminOrganizers />} />
         </Route>
         
-        <Route path="404" element={<NotFoundPage />} />
-
-        {/* Catch all */}
-        <Route path="*" element={<NotFoundPage />} />
+        {/* Unknown addresses keep the site navigation around them. */}
+        <Route element={<MainLayout />}>
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Routes>
     </>
   );
@@ -246,17 +282,7 @@ function App() {
           <Suspense fallback={<LoadingScreen />}>
             <AppRoutes />
           </Suspense>
-          <Toaster 
-            position="top-center" 
-            richColors 
-            toastOptions={{
-              style: {
-                background: '#0A0A0F',
-                border: '1px solid rgba(0,255,148,0.2)',
-                color: '#fff'
-              }
-            }}
-          />
+          <Toaster />
         </CartProvider>
       </AuthProvider>
     </BrowserRouter>

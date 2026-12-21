@@ -1,162 +1,194 @@
-import { useState } from 'react';
-import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { CalendarDays, Home, LayoutDashboard, LogOut, Menu, Ship, ShoppingCart, Ticket, TrainFront, UserRound, WifiOff, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { Home, Ticket, User, Train, Ship, LogOut, CalendarDays } from 'lucide-react';
 import Footer from '../components/Footer';
 import PWAInstallPrompt from '../components/PWAInstallPrompt';
+import Logo from '../components/brand/Logo';
+
+const NAV = [
+  ['/events', 'Événements'],
+  ['/train', 'Train'],
+  ['/ferry', 'Ferry'],
+  ['/organisateurs', 'Organisateurs'],
+  ['/aide', 'Aide'],
+];
+
+const TABS = [
+  { path: '/', icon: Home, label: 'Accueil', testId: 'nav-accueil' },
+  { path: '/events', icon: CalendarDays, label: 'Événements', testId: 'nav-événements' },
+  { path: '/train', icon: TrainFront, label: 'Train', testId: 'nav-train' },
+  { path: '/ferry', icon: Ship, label: 'Ferry', testId: 'nav-ferry' },
+];
+
+const dashboardOf = (role) =>
+  ({
+    admin: { path: '/admin', label: 'Administration' },
+    organizer: { path: '/organizer', label: 'Espace organisateur' },
+    ferry_organizer: { path: '/transport-organizer', label: 'Espace transport' },
+    train_organizer: { path: '/transport-organizer', label: 'Espace transport' },
+  })[role];
+
+const useOnline = () => {
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return online;
+};
 
 const MainLayout = () => {
-  const { user, isAdmin, isOrganizer, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { cartCount } = useCart();
-  const location = useLocation();
+  const { pathname, hash } = useLocation();
   const navigate = useNavigate();
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const isTransportOrganizer = ['ferry_organizer', 'train_organizer'].includes(user?.role);
-  const dashboardPath = isAdmin
-    ? '/admin'
-    : isTransportOrganizer
-      ? '/transport-organizer'
-      : '/organizer';
-  const isDashboardActive =
-    location.pathname.includes('/admin') ||
-    location.pathname.includes('/organizer') ||
-    location.pathname.includes('/transport-organizer');
+  const online = useOnline();
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef(null);
+  const toggleRef = useRef(null);
+  const dashboard = dashboardOf(user?.role);
 
-  const navItems = [
-    { path: '/', icon: Home, label: 'Accueil' },
-    { path: '/events', icon: CalendarDays, label: 'Événements' },
-    { path: '/train', icon: Train, label: 'Train' },
-    { path: '/ferry', icon: Ship, label: 'Ferry' },
-  ];
+  // New page: close the menu, start at the top, or at the linked section.
+  useEffect(() => {
+    setMenu(false);
+    if (hash) {
+      const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView(), 60);
+      return () => clearTimeout(timer);
+    }
+    window.scrollTo(0, 0);
+    return undefined;
+  }, [pathname, hash]);
 
-  const handleLogout = () => {
-    logout();
-    setShowUserMenu(false);
+  useEffect(() => {
+    if (!menu) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        setMenu(false);
+        toggleRef.current?.focus();
+      }
+    };
+    const onDown = (event) => {
+      if (!menuRef.current?.contains(event.target) && !toggleRef.current?.contains(event.target)) setMenu(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [menu]);
+
+  const signOut = async () => {
+    setMenu(false);
+    await logout();
     navigate('/');
   };
 
+  const menuItem = 'flex min-h-[48px] items-center gap-3 rounded-xl px-3 font-semibold hover:bg-muted';
+
   return (
-    <div className="min-h-screen bg-[#050505] flex flex-col">
-      {/* Main Content */}
-      <main className="flex-1 pb-24">
-        <Outlet />
-      </main>
+    <div className="flex min-h-screen flex-col">
+      <a href="#contenu" className="sr-only z-[80] rounded-xl bg-white px-4 py-3 font-bold text-primary focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Aller au contenu</a>
 
-      {/* Footer - Always visible */}
-      <Footer />
+      <header className="sticky top-0 z-50 border-b border-border bg-white">
+        <div className="container-page flex h-16 items-center justify-between gap-4">
+          <Link to="/" aria-label="D-BILLET, accueil"><Logo /></Link>
 
-      {/* PWA install invitation */}
-      <PWAInstallPrompt />
+          <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
+            {NAV.map(([to, label]) => (
+              <NavLink key={to} to={to} className={({ isActive }) => `flex h-11 items-center rounded-xl px-3.5 text-[15px] font-semibold transition-colors ${isActive ? 'bg-accent text-primary' : 'text-foreground hover:bg-muted'}`}>
+                {label}
+              </NavLink>
+            ))}
+          </nav>
 
-      {/* User Menu Popup */}
-      {showUserMenu && user && (
-        <div className="fixed inset-0 z-[60]" onClick={() => setShowUserMenu(false)}>
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-          <div 
-            className="absolute bottom-24 left-1/2 -translate-x-1/2 w-72 glass rounded-3xl p-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* User Info */}
-            <div className="flex items-center gap-3 pb-4 border-b border-white/10">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-black font-bold text-lg">
-                {user.full_name?.charAt(0).toUpperCase() || 'U'}
-              </div>
-              <div>
-                <p className="text-white font-semibold">{user.full_name}</p>
-                <p className="text-gray-400 text-sm">{user.email || user.phone}</p>
-              </div>
-            </div>
-            
-            {/* Menu Options */}
-            <div className="py-2 space-y-1">
-              <Link
-                to="/my-tickets"
-                onClick={() => setShowUserMenu(false)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-gray-300 hover:text-white transition-all"
-              >
-                <Ticket size={20} />
-                <span>Mes Billets</span>
+          <div className="relative flex items-center gap-1.5">
+            {cartCount > 0 && (
+              <Link to="/cart" className="relative flex h-11 w-11 items-center justify-center rounded-xl hover:bg-muted" aria-label={`Panier, ${cartCount} billet${cartCount > 1 ? 's' : ''}`} data-testid="nav-cart">
+                <ShoppingCart size={21} aria-hidden="true" />
+                <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-white">{cartCount}</span>
               </Link>
-              
-              {(isAdmin || isOrganizer) && (
-                <Link
-                  to={dashboardPath}
-                  onClick={() => setShowUserMenu(false)}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-gray-300 hover:text-white transition-all"
-                >
-                  <User size={20} />
-                  <span>
-                    {isAdmin
-                      ? 'Tableau de bord Admin'
-                      : isTransportOrganizer
-                        ? 'Dashboard Transport'
-                        : 'Espace Organisateur'}
-                  </span>
-                </Link>
-              )}
-            </div>
-            
-            {/* Logout Button */}
-            <div className="pt-2 border-t border-white/10">
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 hover:text-red-300 transition-all"
-                data-testid="logout-btn"
-              >
-                <LogOut size={20} />
-                <span>Déconnexion</span>
-              </button>
-            </div>
+            )}
+            {!user && <Link to="/auth" className="hidden h-11 items-center rounded-xl px-3.5 text-[15px] font-semibold hover:bg-muted lg:flex" data-testid="nav-login-desktop">Connexion</Link>}
+            <Link to="/events" className="btn btn-primary hidden min-h-[44px] sm:inline-flex">Réserver maintenant</Link>
+            <button
+              ref={toggleRef}
+              type="button"
+              onClick={() => setMenu((open) => !open)}
+              aria-expanded={menu}
+              aria-controls="site-menu"
+              aria-label={menu ? 'Fermer le menu' : user ? 'Ouvrir mon menu' : 'Ouvrir le menu'}
+              className={`h-11 items-center justify-center gap-2 rounded-xl px-2.5 hover:bg-muted ${user ? 'flex' : 'flex lg:hidden'}`}
+              data-testid="nav-menu"
+            >
+              {menu ? <X size={24} /> : <Menu size={24} />}
+              {user && <span aria-hidden="true" className="hidden h-8 w-8 items-center justify-center rounded-full bg-navy text-sm font-bold text-gold sm:flex">{user.full_name?.charAt(0).toUpperCase() || 'D'}</span>}
+            </button>
+
+            {menu && (
+              <div id="site-menu" ref={menuRef} className="absolute right-0 top-[56px] z-50 max-h-[calc(100vh-90px)] w-[min(320px,calc(100vw-2rem))] animate-fade-in overflow-y-auto rounded-2xl border border-border bg-white p-2 shadow-[0_24px_48px_-16px_rgba(16,27,53,0.35)]">
+                {user && (
+                  <div className="border-b border-border pb-2">
+                    <div className="px-3 py-2">
+                      <p className="truncate font-bold">{user.full_name || 'Mon compte'}</p>
+                      {(user.email || user.phone) && <p className="truncate text-sm text-muted-foreground">{user.role === 'guest' ? user.phone : user.email || user.phone}</p>}
+                    </div>
+                    <Link to="/my-tickets" className={menuItem}><Ticket size={20} aria-hidden="true" className="text-primary" /> Mes billets</Link>
+                    <Link to="/compte" className={menuItem}><UserRound size={20} aria-hidden="true" className="text-primary" /> Mon compte</Link>
+                    {dashboard && <Link to={dashboard.path} className={menuItem}><LayoutDashboard size={20} aria-hidden="true" className="text-primary" /> {dashboard.label}</Link>}
+                  </div>
+                )}
+                <nav aria-label="Menu" className="py-2 lg:hidden">
+                  {NAV.map(([to, label]) => <Link key={to} to={to} className={menuItem}>{label}</Link>)}
+                </nav>
+                {user ? (
+                  <button type="button" onClick={signOut} className={`${menuItem} w-full border-t border-border text-destructive`} data-testid="logout-btn"><LogOut size={20} aria-hidden="true" /> Déconnexion</button>
+                ) : (
+                  <Link to="/auth" className="btn btn-secondary w-full">Se connecter ou créer un compte</Link>
+                )}
+              </div>
+            )}
           </div>
         </div>
+      </header>
+
+      {!online && (
+        <p role="status" className="flex items-center justify-center gap-2 bg-navy px-4 py-2 text-center text-sm font-semibold text-white">
+          <WifiOff size={16} aria-hidden="true" /> Vous êtes hors ligne. Vos billets enregistrés restent accessibles.
+        </p>
       )}
 
-      {/* Bottom Navigation */}
-      <nav className="fixed bottom-4 left-1/2 z-50 grid h-16 w-[min(94vw,760px)] -translate-x-1/2 grid-cols-5 items-center rounded-full glass px-2 shadow-[0_18px_60px_rgba(0,0,0,0.5)]">
-        {navItems.map((item) => {
-          const isActive = location.pathname === item.path;
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              className={`relative flex h-full flex-col items-center justify-center rounded-full transition-all
-                ${isActive ? 'text-gold' : 'text-gray-500 hover:text-white'}`}
-              data-testid={`nav-${item.label.toLowerCase()}`}
-            >
-              <item.icon size={21} strokeWidth={isActive ? 2.4 : 2} />
-              <span className="mt-1 whitespace-nowrap text-[9px] leading-none sm:text-[10px]">{item.label}</span>
-            </Link>
-          );
-        })}
-        
-        {/* Auth/Profile */}
-        {user ? (
-          <button
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            className={`flex flex-col items-center justify-center w-14 h-full transition-all
-              ${showUserMenu || isDashboardActive
-                ? 'text-gold' : 'text-gray-500 hover:text-white'}`}
-            data-testid="nav-profile"
-          >
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-gold to-gold-dark flex items-center justify-center text-black font-bold text-xs">
-              {user.full_name?.charAt(0).toUpperCase() || 'U'}
-            </div>
-            <span className="mt-1 whitespace-nowrap text-[9px] leading-none sm:text-[10px]">
-              {isAdmin ? 'Admin' : isOrganizer ? 'Espace' : 'Profil'}
-            </span>
-          </button>
-        ) : (
-          <Link
-            to="/auth"
-            className={`flex h-full flex-col items-center justify-center rounded-full transition-all
-              ${location.pathname === '/auth' ? 'text-gold' : 'text-gray-500 hover:text-white'}`}
-            data-testid="nav-login"
-          >
-            <User size={21} />
-            <span className="mt-1 whitespace-nowrap text-[9px] leading-none sm:text-[10px]">Compte</span>
-          </Link>
-        )}
+      <main id="contenu" tabIndex={-1} className="flex-1 outline-none">
+        <div key={pathname} className="animate-page"><Outlet /></div>
+      </main>
+
+      <Footer />
+      {/* Never over a purchase: the banner would cover the buttons. */}
+      {['/', '/my-tickets', '/compte'].includes(pathname) && <PWAInstallPrompt />}
+      <div className="h-16 lg:hidden" aria-hidden="true" />
+
+      <nav aria-label="Raccourcis" className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white lg:hidden">
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+          {[...TABS, user
+            ? { path: '/my-tickets', icon: Ticket, label: 'Billets', testId: 'nav-profile' }
+            : { path: '/auth', icon: UserRound, label: 'Compte', testId: 'nav-login' }].map(({ path, icon: Icon, label, testId }) => {
+            const active = path === '/' ? pathname === '/' : pathname.startsWith(path);
+            return (
+              <Link key={path} to={path} aria-current={active ? 'page' : undefined} data-testid={testId} className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? 'text-primary' : 'text-muted-foreground'}`}>
+                {active && <span aria-hidden="true" className="absolute top-0 h-[3px] w-10 rounded-b bg-primary" />}
+                <Icon size={22} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
+                {label}
+              </Link>
+            );
+          })}
+        </div>
       </nav>
     </div>
   );

@@ -1,238 +1,128 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import {
-  ArrowRight,
-  Calendar,
-  ChevronRight,
-  Clock,
-  CreditCard,
-  Film,
-  HelpCircle,
-  MapPin,
-  Mic2,
-  Minus,
-  Music,
-  Plus,
-  Quote,
-  Search,
-  Shield,
-  Ship,
-  Sparkles,
-  Star,
-  Ticket,
-  Train,
-  Trophy,
-  Zap,
-} from 'lucide-react';
-import { Input } from '../components/ui/input';
-import { Button } from '../components/ui/button';
-import { Skeleton } from '../components/ui/skeleton';
+import { ArrowRight, BadgeCheck, CalendarPlus, CreditCard, QrCode, ScanLine, ShieldCheck, Smartphone, WifiOff } from 'lucide-react';
+import EmptyState from '../components/EmptyState';
+import EventCard, { eventPath } from '../components/EventCard';
+import FaqList from '../components/FaqList';
+import HomeSearch from '../components/HomeSearch';
+import PhoneTicket from '../components/PhoneTicket';
 import Seo from '../components/Seo';
+import { faqStructuredData } from '../data/faq';
 import { API_BASE, isPrerender } from '../lib/api';
+import { CATEGORIES, matchesCategory } from '../lib/catalog';
+import { SOCIAL } from '../lib/contact';
+import { formatDayShort, formatPrice, todayIso } from '../lib/format';
 import { loadPrerenderHomeData } from '../lib/prerender';
-// Shared with scripts/generate-prerender-data.js so the prerendered HTML and
-// the client fall back to exactly the same text.
-import fallbacks from '../data/fallbacks.json';
 import { readPrerenderState, savePrerenderState } from '../lib/prerenderState';
-import { absoluteUrl, slugify } from '../lib/seo';
+import { absoluteUrl } from '../lib/seo';
+import { useDepartures } from '../lib/useDepartures';
+import { usePaymentConfig } from '../lib/usePaymentConfig';
 
-const API = API_BASE;
-
-const CATEGORIES = [
-  { id: 'cinema', label: 'Cinéma', icon: Film, color: '#FF375F' },
-  { id: 'football', label: 'Football', icon: Trophy, color: '#D4AF37' },
-  { id: 'concerts', label: 'Concerts', icon: Music, color: '#BF5AF2' },
-  { id: 'conferences', label: 'Conférences', icon: Mic2, color: '#FF9F0A' },
+const SERVICES = [
+  { to: '/events', art: 'event', title: 'Événements', text: 'Concerts, conférences et grands rendez-vous.', cta: 'Voir les événements' },
+  { to: '/train', art: 'train', title: 'Train', text: 'Djibouti – Ali Sabieh, un départ par jour.', cta: 'Réserver un train' },
+  { to: '/ferry', art: 'ferry', title: 'Ferry', text: 'Tadjoura et Obock, avec ou sans véhicule.', cta: 'Réserver une traversée' },
+  { to: '/events?category=loisirs', art: 'leisure', title: 'Loisirs et expériences', text: 'Cinéma, football et sorties entre amis.', cta: 'Trouver une sortie' },
 ];
 
-const CATEGORY_LABELS = {
-  cinema: 'Cinéma',
-  football: 'Football',
-  concerts: 'Concerts',
-  conferences: 'Conférences',
+const REASONS = [
+  { icon: QrCode, title: 'Un seul billet', text: "Événement, train ou ferry : le même QR code sur votre téléphone, sans rien imprimer." },
+  { icon: WifiOff, title: 'Même sans réseau', text: "Vos billets s'affichent hors ligne, à la gare comme sur le quai." },
+  { icon: Smartphone, title: 'Paiement local', text: 'Vous payez en francs djiboutiens avec Waafi, depuis votre téléphone.' },
+  { icon: BadgeCheck, title: 'Prix affiché, prix payé', text: "Le total est visible avant de payer, sans supplément à la dernière étape." },
+];
+
+const STEPS = [
+  ['Choisissez', 'Cherchez un événement, une date de train ou une traversée. Les places et les prix affichés sont ceux du moment.'],
+  ['Payez', 'Vérifiez le récapitulatif, puis validez le paiement Waafi sur votre téléphone.'],
+  ['Présentez votre QR code', "Votre billet s'affiche aussitôt. L'agent le scanne à l'entrée ou à l'embarquement."],
+];
+
+const WHEN = [
+  ['', 'Toutes les dates'],
+  ['7', '7 prochains jours'],
+  ['30', '30 prochains jours'],
+];
+
+const Departures = ({ service, empty }) => {
+  const list = useDepartures(service);
+  if (list === null) return <div className="h-[168px] animate-pulse rounded-xl bg-muted" aria-hidden="true" />;
+  if (!list.length) return <p className="flex min-h-[168px] items-center text-muted-foreground">{empty}</p>;
+  return (
+    <ul className="min-h-[168px] divide-y divide-border">
+      {list.map((trip) => (
+        <li key={`${trip.date}-${trip.arrival}-${trip.departure_time}`}>
+          <Link
+            to={`/${service}?date=${trip.date}${trip.destination ? `&destination=${trip.destination}` : ''}`}
+            className="group flex min-h-[56px] items-center justify-between gap-3 py-2"
+          >
+            <span>
+              <span className="flex items-center gap-1.5 font-bold group-hover:text-primary">{trip.departure} <ArrowRight size={15} aria-label="vers" /> {trip.arrival}</span>
+              <span className="text-sm text-muted-foreground">{formatDayShort(trip.date)} à {trip.departure_time}</span>
+            </span>
+            <span className="amount">{formatPrice(trip.price)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 };
 
-const METRICS = [
-  { value: '500+', label: 'Événements & trajets' },
-  { value: '10K+', label: 'Réservations' },
-  { value: '24/7', label: 'Accès sécurisé' },
-];
-
-const ADVANTAGES = [
-  {
-    icon: Ticket,
-    title: 'Billetterie événementielle',
-    text: 'Réservez vos places pour concerts, matchs, conférences et spectacles depuis une seule plateforme officielle à Djibouti.',
-  },
-  {
-    icon: Shield,
-    title: 'Paiement sécurisé',
-    text: 'Réglez avec Waafi, D-Money et CAC Bank dans un parcours clair et rassurant.',
-  },
-  {
-    icon: Zap,
-    title: 'Billet QR code',
-    text: "Recevez immédiatement votre billet numérique, prêt à être présenté à l'entrée ou au contrôle.",
-  },
-  {
-    icon: Clock,
-    title: 'Disponible à tout moment',
-    text: 'Retrouvez vos réservations en ligne 24h/24, directement depuis votre téléphone.',
-  },
-];
-
-const HOW_IT_WORKS = [
-  {
-    icon: Search,
-    label: 'ÉTAPE 1',
-    title: 'Choisissez votre billet',
-    text: 'Recherchez un événement, un trajet train ou une liaison ferry selon votre besoin.',
-  },
-  {
-    icon: CreditCard,
-    label: 'ÉTAPE 2',
-    title: 'Payez simplement',
-    text: 'Finalisez votre réservation avec le moyen de paiement local disponible sur la plateforme.',
-  },
-  {
-    icon: Ticket,
-    label: 'ÉTAPE 3',
-    title: 'Recevez votre QR code',
-    text: 'Votre billet numérique est généré après confirmation et reste accessible en ligne.',
-  },
-];
-
-const FAQ_DATA = [
-  {
-    question: 'Comment acheter un billet sur D-BILLET ?',
-    answer:
-      'Sélectionnez un service (événement, train ou ferry), confirmez votre choix, payez en ligne avec Waafi, D-Money ou CAC Bank, puis récupérez votre billet avec QR code immédiatement.',
-  },
-  {
-    question: 'Quels moyens de paiement sont acceptés à Djibouti ?',
-    answer: 'D-BILLET prend en charge Waafi, D-Money et CAC Bank selon le service disponible.',
-  },
-  {
-    question: 'Comment fonctionne le billet électronique ?',
-    answer: 'Le billet est généré avec un QR code unique à présenter depuis votre téléphone, sans impression nécessaire.',
-  },
-  {
-    question: 'Comment réserver un billet de train ou de ferry à Djibouti ?',
-    answer:
-      "Choisissez le trajet train (Djibouti - Éthiopie) ou la liaison ferry (Djibouti - Tadjoura - Obock), sélectionnez la date, payez en ligne et recevez votre billet QR code.",
-  },
-  {
-    question: 'Comment installer D-BILLET sur mon téléphone ?',
-    answer: "Ajoutez simplement l'application à votre écran d'accueil depuis votre navigateur mobile : D-BILLET fonctionne comme une application (PWA).",
-  },
-];
-
-const HOME_LINKS = [
-  { to: '/train', label: 'Billet train Djibouti' },
-  { to: '/ferry', label: 'Réservation ferry Djibouti - Obock' },
-  { to: '/legal/privacy', label: 'Politique de confidentialité' },
-  { to: '/terms', label: "Conditions d'utilisation" },
-];
-
-
-const getCategoryColor = (category) =>
-  ({
-    cinema: '#FF375F',
-    football: '#D4AF37',
-    concerts: '#BF5AF2',
-    conferences: '#FF9F0A',
-  }[category] || '#D4AF37');
-
-const getCategoryLabel = (category) => CATEGORY_LABELS[category] || 'Événement';
-
-const formatPrice = (price) => `${new Intl.NumberFormat('fr-DJ').format(price || 0)} DJF`;
-
-const formatDate = (dateStr) =>
-  new Date(dateStr).toLocaleDateString('fr-FR', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+const TransportPanel = ({ service, art, title, text, empty, cta }) => (
+  <article className="surface reveal overflow-hidden">
+    <img src={`/illustrations/${art}.svg`} alt="" loading="lazy" width="480" height="300" className="aspect-[16/7] w-full object-cover" />
+    <div className="p-5 sm:p-7">
+      <h3 className="title-2 !text-2xl">{title}</h3>
+      <p className="mt-2 leading-7 text-muted-foreground">{text}</p>
+      <h4 className="mb-1 mt-5 text-sm font-bold">Prochains départs</h4>
+      <Departures service={service} empty={empty} />
+      <Link to={`/${service}`} className="btn btn-primary mt-5 w-full sm:w-auto">{cta}</Link>
+    </div>
+  </article>
+);
 
 const HomePage = () => {
-  // Seeded from the snapshot react-snap inlined, so the first render matches
-  // the prerendered HTML and hydration succeeds instead of discarding it.
+  // Seeded from the snapshot react-snap inlined, so the first paint already
+  // holds the real content instead of a loading screen.
   const preloaded = readPrerenderState('home');
-  const [allEvents, setAllEvents] = useState(preloaded?.events || []);
-  const [events, setEvents] = useState(preloaded?.events || []);
-  const [testimonials, setTestimonials] = useState(
-    preloaded?.testimonials?.length ? preloaded.testimonials : fallbacks.testimonials
-  );
-  const [loading, setLoading] = useState(!preloaded);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [openFaq, setOpenFaq] = useState(0);
+  const [events, setEvents] = useState(preloaded?.events || null);
+  const [testimonials, setTestimonials] = useState(preloaded?.testimonials || []);
+  const [failed, setFailed] = useState(false);
+  const [category, setCategory] = useState('');
+  const [when, setWhen] = useState('');
+  const payment = usePaymentConfig();
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const load = async () => {
+    setFailed(false);
     try {
       if (isPrerender) {
         const data = await loadPrerenderHomeData();
         savePrerenderState('home', data);
-        setAllEvents(data.events || []);
         setEvents(data.events || []);
-        setTestimonials(data.testimonials?.length ? data.testimonials : fallbacks.testimonials);
+        setTestimonials(data.testimonials || []);
         return;
       }
-
       const [eventsResponse, testimonialsResponse] = await Promise.all([
-        axios.get(`${API}/events`),
-        axios.get(`${API}/testimonials`).catch(() => ({ data: fallbacks.testimonials })),
+        axios.get(`${API_BASE}/events`),
+        axios.get(`${API_BASE}/testimonials`).catch(() => ({ data: [] })),
       ]);
-
-      setAllEvents(eventsResponse.data || []);
-      setEvents(eventsResponse.data || []);
-      setTestimonials(
-        Array.isArray(testimonialsResponse.data) && testimonialsResponse.data.length
-          ? testimonialsResponse.data
-          : fallbacks.testimonials
-      );
-    } catch (error) {
-      console.error('Failed to fetch data:', error);
-      setTestimonials(fallbacks.testimonials);
-    } finally {
-      setLoading(false);
+      setEvents(Array.isArray(eventsResponse.data) ? eventsResponse.data : []);
+      setTestimonials(Array.isArray(testimonialsResponse.data) ? testimonialsResponse.data : []);
+    } catch {
+      setEvents((current) => current || []);
+      setFailed(true);
     }
   };
 
-  const handleSearch = (event) => {
-    event.preventDefault();
-    setActiveCategory('all');
-    if (!searchQuery.trim()) {
-      setEvents(allEvents);
-      return;
-    }
+  useEffect(() => {
+    load();
+  }, []);
 
-    const query = searchQuery.toLowerCase();
-    setEvents(
-      allEvents.filter(
-        (item) =>
-          item.title?.toLowerCase().includes(query) ||
-          item.description?.toLowerCase().includes(query) ||
-          item.venue?.toLowerCase().includes(query)
-      )
-    );
-  };
-
-  const handleCategoryFilter = (categoryId) => {
-    if (categoryId === 'all') {
-      setActiveCategory('all');
-      setEvents(allEvents);
-      return;
-    }
-    setActiveCategory(categoryId);
-    const filtered = allEvents.filter((item) => item.category === categoryId);
-    setEvents(filtered.length ? filtered : allEvents);
-  };
+  const upcoming = useMemo(() => (events || []).filter((event) => event.date?.slice(0, 10) >= todayIso()), [events]);
+  const shown = upcoming.filter(
+    (event) => matchesCategory(event, category) && (!when || event.date.slice(0, 10) <= todayIso(Number(when)))
+  );
 
   const structuredData = useMemo(
     () => ({
@@ -241,419 +131,226 @@ const HomePage = () => {
         {
           '@type': 'Organization',
           '@id': absoluteUrl('/#organization'),
-          name: 'D-Billet',
-          alternateName: 'D-BILLET Djibouti',
+          name: 'D-BILLET',
           url: absoluteUrl('/'),
-          logo: absoluteUrl('/images/dbillet-logo.png'),
+          logo: absoluteUrl('/images/icon-512.png'),
           areaServed: { '@type': 'Country', name: 'Djibouti' },
-          sameAs: ['https://facebook.com/dbillet', 'https://instagram.com/dbillet'],
+          parentOrganization: { '@type': 'Organization', name: 'AMD Digital' },
+          contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', telephone: '+25377694812', email: 'contact@d-billet.com', availableLanguage: 'fr' },
+          sameAs: SOCIAL.map(({ url }) => url),
         },
         {
           '@type': 'WebSite',
           '@id': absoluteUrl('/#website'),
-          name: 'D-Billet',
+          name: 'D-BILLET',
           url: absoluteUrl('/'),
           inLanguage: 'fr-DJ',
           publisher: { '@id': absoluteUrl('/#organization') },
         },
-        {
-          '@type': 'WebPage',
-          '@id': absoluteUrl('/#webpage'),
-          url: absoluteUrl('/'),
-          name: 'Billetterie en ligne à Djibouti — Événements, Train et Ferry | D-Billet',
-          isPartOf: { '@id': absoluteUrl('/#website') },
-          about: { '@id': absoluteUrl('/#organization') },
-          inLanguage: 'fr-DJ',
-          description:
-            "D-BILLET est la plateforme officielle de billetterie en ligne à Djibouti : réservez vos billets d'événements, vos trajets en train et vos traversées en ferry avec paiement local sécurisé et billet QR code immédiat.",
-        },
-        {
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: 'Accueil', item: absoluteUrl('/') },
-          ],
-        },
-        {
-          '@type': 'FAQPage',
-          mainEntity: FAQ_DATA.map((faq) => ({
-            '@type': 'Question',
-            name: faq.question,
-            acceptedAnswer: { '@type': 'Answer', text: faq.answer },
-          })),
-        },
-        ...allEvents.slice(0, 6).map((event) => ({
-          '@type': 'Event',
-          name: event.title,
-          startDate: event.date,
-          eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-          location: {
-            '@type': 'Place',
-            name: event.venue || 'Djibouti',
-            address: { '@type': 'PostalAddress', addressLocality: 'Djibouti', addressCountry: 'DJ' },
-          },
-          image: [event.image_url || absoluteUrl('/images/dbillet-logo.png')],
-          description: event.description,
-          offers: {
-            '@type': 'Offer',
-            priceCurrency: 'DJF',
-            price: event.min_price || event.price || 0,
-            availability: 'https://schema.org/InStock',
-            url: absoluteUrl(`/events/${event.id}/${event.slug || slugify(event.title)}`),
-          },
-        })),
+        faqStructuredData(),
+        ...(upcoming.length
+          ? [{ '@type': 'ItemList', itemListElement: upcoming.slice(0, 6).map((event, index) => ({ '@type': 'ListItem', position: index + 1, url: absoluteUrl(eventPath(event)) })) }]
+          : []),
       ],
     }),
-    [allEvents]
+    [upcoming]
   );
 
   return (
-    <div className="min-h-screen bg-[#050505]">
+    <>
       <Seo
-        title="Billetterie en ligne à Djibouti — Événements, Train & Ferry"
-        description="D-BILLET, la plateforme officielle de billetterie en ligne à Djibouti : réservez vos billets d'événements, de train et de ferry. Paiement local (Waafi, D-Money, CAC Bank), confirmation immédiate et billet QR code."
-        keywords="billetterie Djibouti, billet en ligne Djibouti, réservation train Djibouti, ferry Djibouti Obock, acheter billet concert Djibouti, D-Billet, billet QR code Djibouti"
+        title="Billetterie à Djibouti : événements, train et ferry"
+        description="Réservez vos billets d'événements, de train Djibouti - Ali Sabieh et de ferry vers Tadjoura et Obock. Paiement Waafi, billet QR code immédiat sur votre téléphone."
         path="/"
         structuredData={structuredData}
       />
 
-      {/* ============ HERO — App-style ============ */}
-      <header className="relative overflow-hidden">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1800&q=80)' }}
-          aria-hidden="true"
-        />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(212,175,55,0.22),transparent_40%),linear-gradient(180deg,rgba(5,5,5,0.82),rgba(5,5,5,0.92)_55%,#050505)]" aria-hidden="true" />
-
-        <div className="relative container-page pt-8 lg:pt-14">
-          {/* Top bar — app header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <img src="/images/icon-192.png" alt="Logo D-Billet" className="h-10 w-10 rounded-2xl object-cover ring-1 ring-gold/30" />
-              <div className="leading-tight">
-                <p className="font-display text-lg font-extrabold text-white">D-BILLET</p>
-                <p className="flex items-center gap-1 text-[11px] text-gold">
-                  <MapPin size={11} /> Djibouti
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-black/40 px-3 py-1.5 text-[11px] font-medium text-gold backdrop-blur-xl">
-              <Sparkles size={12} /> Officiel
-            </span>
-          </div>
-
-          {/* Headline */}
-          <div className="mt-10 lg:mt-16 lg:max-w-3xl">
-            <h1 className="font-display text-[2rem] font-extrabold leading-[1.08] text-white sm:text-5xl lg:text-6xl">
-              Billetterie en ligne à Djibouti.{' '}
-              <span className="gold-text-gradient">Événements, Train & Ferry.</span>
-            </h1>
-            <p className="mt-4 max-w-xl text-[15px] leading-6 text-gray-300 sm:text-lg sm:leading-7">
-              La plateforme officielle pour réserver vos billets à Djibouti. Paiement local sécurisé, confirmation immédiate et billet numérique avec QR code.
-            </p>
-          </div>
-
-          {/* Search — app pill */}
-          <form onSubmit={handleSearch} className="mt-6 lg:max-w-2xl">
-            <div className="flex items-center gap-2 rounded-2xl border border-gold/25 bg-black/55 p-2 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl">
-              <div className="relative flex-1">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gold" size={19} />
-                <Input
-                  type="text"
-                  placeholder="Rechercher un événement, un trajet..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-12 rounded-xl border-0 bg-transparent pl-12 text-[15px] text-white placeholder:text-gray-500 focus-visible:ring-0"
-                  data-testid="search-input"
-                  aria-label="Rechercher un billet"
-                />
-              </div>
-              <Button type="submit" className="h-12 rounded-xl bg-gold px-5 font-semibold text-black hover:bg-gold-light">
-                <span className="hidden sm:inline">Rechercher</span>
-                <ArrowRight className="sm:hidden" size={20} />
-              </Button>
-            </div>
-          </form>
-
-          {/* Metrics — compact app row */}
-          <div className="mt-5 grid grid-cols-3 gap-2.5 lg:max-w-2xl">
-            {METRICS.map((metric) => (
-              <div key={metric.label} className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3 text-center backdrop-blur-xl">
-                <p className="font-display text-lg font-bold text-gold sm:text-2xl">{metric.value}</p>
-                <p className="mt-0.5 text-[11px] leading-tight text-gray-400 sm:text-xs">{metric.label}</p>
-              </div>
-            ))}
-          </div>
+      <section className="on-navy relative bg-navy text-white">
+        <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+          <img src="/illustrations/hero.svg" alt="" fetchpriority="high" className="absolute bottom-0 left-0 hidden h-[400px] w-full object-cover object-[54%_100%] sm:block lg:h-[88%]" />
         </div>
-      </header>
-
-      {/* ============ Quick access — Train / Ferry ============ */}
-      <section className="container-page pt-8" aria-label="Accès rapide transport">
-        <div className="grid grid-cols-2 gap-3 lg:gap-4">
-          <QuickAction to="/train" title="Train" subtitle="Djibouti — Éthiopie" icon={Train} accent="#FFD60A" />
-          <QuickAction to="/ferry" title="Ferry" subtitle="Djibouti — Obock" icon={Ship} accent="#64D2FF" />
+        <div className="container-page relative pb-10 pt-12 sm:pt-16 lg:pb-12 lg:pt-20">
+          <p lang="en" className="text-[15px] font-semibold text-gold max-[380px]:text-sm sm:text-base">Every Journey. Every Experience. One Ticket.</p>
+          <h1 className="mt-3 text-[clamp(1.85rem,9.2vw,2.5rem)] font-extrabold leading-[1.05] sm:text-6xl">
+            <span className="block">Chaque trajet.</span>{' '}
+            <span className="block">Chaque expérience.</span>{' '}
+            <span className="block">Un seul billet.</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-base leading-7 text-white/85 sm:text-lg sm:leading-8">
+            Découvrez, réservez et vivez vos expériences avec D-BILLET, la billetterie pensée pour connecter Djibouti et le monde.
+          </p>
+          <div className="relative h-[190px] sm:h-[250px]">
+            {/* On phones the art sits between the text and the form, whatever the form's height. */}
+            <img src="/illustrations/hero.svg" alt="" className="absolute -bottom-20 -left-4 h-[262px] w-[calc(100%+2rem)] max-w-none object-cover object-[52%_100%] sm:hidden" />
+          </div>
+          <div className="relative"><HomeSearch /></div>
         </div>
       </section>
 
-      {/* ============ Categories — scrollable chips ============ */}
-      <section className="container-page pt-10" aria-labelledby="cat-title">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 id="cat-title" className="font-display text-xl font-bold text-white sm:text-2xl">Catégories</h2>
-        </div>
-        <div className="no-scrollbar snap-x-mandatory -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
-          <CategoryChip
-            active={activeCategory === 'all'}
-            onClick={() => handleCategoryFilter('all')}
-            label="Tout"
-            icon={Ticket}
-            color="#D4AF37"
-          />
-          {CATEGORIES.map((category) => (
-            <CategoryChip
-              key={category.id}
-              active={activeCategory === category.id}
-              onClick={() => handleCategoryFilter(category.id)}
-              label={category.label}
-              icon={category.icon}
-              color={category.color}
-              testId={`category-${category.id}`}
-            />
+      <section className="section container-page" aria-labelledby="services">
+        <h2 id="services" className="title-2">Que réservez‑vous aujourd'hui ?</h2>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {SERVICES.map(({ to, art, title, text, cta }) => (
+            <Link key={to} to={to} className="surface lift reveal flex overflow-hidden sm:flex-col">
+              <div className="w-[124px] shrink-0 overflow-hidden sm:w-auto">
+                <img src={`/illustrations/${art}.svg`} alt="" loading="lazy" width="480" height="300" className="lift-zoom h-full w-full object-cover sm:aspect-[16/10]" />
+              </div>
+              <div className="flex flex-1 flex-col p-4 sm:p-5">
+                <h3 className="title-3">{title}</h3>
+                <p className="mt-1 text-[15px] leading-6 text-muted-foreground">{text}</p>
+                <span className="mt-auto inline-flex items-center gap-1.5 pt-3 text-[15px] font-bold text-primary">{cta} <ArrowRight size={16} aria-hidden="true" /></span>
+              </div>
+            </Link>
           ))}
         </div>
       </section>
 
-      {/* ============ Events ============ */}
-      <section className="container-page pt-10" aria-labelledby="events-title">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="events-title" className="font-display text-xl font-bold text-white sm:text-2xl">Événements à venir</h2>
-          <Link
-            to="/events"
-            className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium text-gold transition-colors hover:bg-gold/10"
-          >
-            Voir tout <ChevronRight size={15} />
-          </Link>
-        </div>
-        {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <Skeleton key={index} className="h-72 rounded-3xl" />
-            ))}
+      <section className="section border-y border-border bg-white" aria-labelledby="events">
+        <div className="container-page">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 id="events" className="title-2">Événements à venir</h2>
+            {upcoming.length > 0 && <Link to="/events" className="link flex min-h-[44px] items-center gap-1.5">Tout voir <ArrowRight size={16} aria-hidden="true" /></Link>}
           </div>
-        ) : events.length === 0 ? (
-          <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-16 text-center text-gray-400">
-            Aucun événement ne correspond à cette recherche.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {events.slice(0, 6).map((event) => (
-              <EventCard key={event.id} event={event} />
-            ))}
-          </div>
-        )}
-      </section>
 
-      {/* ============ Why D-BILLET ============ */}
-      <section className="container-page pt-16" aria-labelledby="why-title">
-        <div className="surface p-5 app-shadow sm:p-7">
-          <div className="grid gap-7 lg:grid-cols-[1.05fr_0.95fr]">
-            <div className="space-y-4">
-              <div className="inline-flex rounded-full border border-gold/20 bg-gold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
-                Plateforme centrale
-              </div>
-              <h2 id="why-title" className="font-display text-2xl font-bold leading-tight text-white sm:text-3xl">
-                Tout réserver depuis une seule application.
-              </h2>
-              <p className="text-[15px] leading-7 text-gray-300">
-                D-BILLET simplifie l'achat de billets à Djibouti. Pour un événement, un trajet en train ou une traversée en ferry, vous bénéficiez d'un service officiel, fluide et fiable, pensé pour réserver en toute confiance.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {ADVANTAGES.map((item) => (
-                  <div key={item.title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-gold/15">
-                      <item.icon className="text-gold" size={20} />
-                    </div>
-                    <h3 className="font-semibold text-white">{item.title}</h3>
-                    <p className="mt-1.5 text-sm leading-6 text-gray-400">{item.text}</p>
-                  </div>
+          {upcoming.length > 0 && (
+            <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrer par catégorie">
+                {[{ id: '', label: 'Tous' }, ...CATEGORIES].map(({ id, label }) => (
+                  <button key={id} type="button" className="chip" aria-pressed={category === id} onClick={() => setCategory(id)} data-testid={`category-${id || 'all'}`}>{label}</button>
                 ))}
               </div>
+              <label className="flex items-center gap-3"><span className="sr-only">Filtrer par date</span>
+                <select className="field lg:w-56" value={when} onChange={(event) => setWhen(event.target.value)}>
+                  {WHEN.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
             </div>
+          )}
 
-            <div className="space-y-3">
-              {HOW_IT_WORKS.map((item) => (
-                <div key={item.title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gold/15">
-                      <item.icon className="text-gold" size={20} />
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">{item.label}</p>
-                      <h3 className="mt-0.5 font-display text-lg font-bold text-white">{item.title}</h3>
-                    </div>
-                  </div>
-                  <p className="mt-3 text-sm leading-6 text-gray-400">{item.text}</p>
+          <div className="mt-6">
+            {events === null ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Chargement des événements">
+                {[0, 1, 2].map((i) => <div key={i} className="h-[340px] animate-pulse rounded-2xl bg-secondary" />)}
+              </div>
+            ) : shown.length > 0 ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{shown.slice(0, 6).map((event) => <EventCard key={event.id} event={event} />)}</div>
+            ) : failed ? (
+              <EmptyState icon={WifiOff} title="Événements indisponibles" action={<button type="button" onClick={load} className="btn btn-primary">Réessayer</button>}>Nous n'arrivons pas à charger les événements. Vérifiez votre connexion.</EmptyState>
+            ) : upcoming.length > 0 ? (
+              <EmptyState icon={CalendarPlus} title="Aucun événement avec ces filtres" action={<button type="button" onClick={() => { setCategory(''); setWhen(''); }} className="btn btn-secondary">Tout afficher</button>}>Élargissez les dates ou choisissez une autre catégorie.</EmptyState>
+            ) : (
+              <div className="surface-inset flex flex-col items-start gap-6 p-6 sm:p-8 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <h3 className="title-3">Les prochains événements arrivent bientôt</h3>
+                  <p className="mt-1.5 max-w-xl leading-7 text-muted-foreground">Aucun événement n'est en vente en ce moment. Le train et le ferry restent ouverts à la réservation. Vous organisez quelque chose ? Vendez vos billets ici.</p>
                 </div>
+                <Link to="/organisateurs" className="btn btn-secondary shrink-0">Publier un événement</Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="section container-page" aria-labelledby="transport">
+        <h2 id="transport" className="title-2">Voyager à Djibouti</h2>
+        <div className="mt-8 grid gap-5 lg:grid-cols-2">
+          <TransportPanel service="train" art="train" title="Djibouti – Ali Sabieh en train" text="Le sens change chaque jour : choisissez la date, nous affichons le bon trajet." empty="Aucun départ annoncé dans les prochains jours." cta="Choisir ma date" />
+          <TransportPanel service="ferry" art="ferry" title="Tadjoura et Obock en ferry" text="Traversez le golfe avec votre famille et votre véhicule." empty="Aucune traversée annoncée dans les prochains jours." cta="Choisir ma traversée" />
+        </div>
+      </section>
+
+      <section className="section border-y border-border bg-white" aria-labelledby="how">
+        <div className="container-page grid items-center gap-12 lg:grid-cols-[1.25fr_0.75fr]">
+          <div>
+            <h2 id="how" className="title-2">Votre billet en trois étapes</h2>
+            <ol className="mt-8 space-y-7">
+              {STEPS.map(([title, text], index) => (
+                <li key={title} className="flex gap-5">
+                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy text-lg font-extrabold text-gold">{index + 1}</span>
+                  <div><h3 className="title-3">{title}</h3><p className="mt-1 max-w-lg leading-7 text-muted-foreground">{text}</p></div>
+                </li>
               ))}
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">Liens utiles</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {HOME_LINKS.map((link) => (
-                    <Link
-                      key={link.to}
-                      to={link.to}
-                      className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-[13px] text-gray-200 transition-colors hover:border-gold/30 hover:text-white"
-                    >
-                      {link.label}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </div>
+            </ol>
           </div>
+          <PhoneTicket />
         </div>
       </section>
 
-      {/* ============ Testimonials ============ */}
-      <section className="container-page pt-16" aria-labelledby="testi-title">
-        <div className="mb-6 text-center">
-          <div className="inline-flex rounded-full border border-gold/20 bg-gold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
-            Témoignages
-          </div>
-          <h2 id="testi-title" className="mt-3 font-display text-2xl font-bold text-white sm:text-3xl">
-            Ils réservent avec confiance
-          </h2>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {testimonials.slice(0, 3).map((testimonial, index) => (
-            <figure key={`${testimonial.author}-${index}`} className="surface p-6 app-shadow">
-              <div className="mb-4 flex items-center justify-between">
-                <Quote className="text-gold" size={22} />
-                <div className="flex items-center gap-0.5">
-                  {Array.from({ length: Math.max(1, Math.min(5, Number(testimonial.rating) || 5)) }).map((_, starIndex) => (
-                    <Star key={starIndex} size={14} className="fill-gold text-gold" />
-                  ))}
-                </div>
-              </div>
-              <blockquote className="text-sm leading-7 text-gray-300">{testimonial.content}</blockquote>
-              <figcaption className="mt-5 border-t border-white/10 pt-4">
-                <p className="font-semibold text-white">{testimonial.author}</p>
-                <p className="text-[11px] uppercase tracking-[0.14em] text-gold">{testimonial.role || 'Client D-BILLET'}</p>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>
-
-      {/* ============ FAQ ============ */}
-      <section className="mx-auto w-full max-w-2xl px-4 py-12 lg:max-w-3xl" aria-labelledby="faq-title">
-        <div className="mb-6 text-center">
-          <h2 id="faq-title" className="flex items-center justify-center gap-2 font-display text-xl font-bold text-white sm:text-2xl">
-            <HelpCircle className="text-gold" size={24} />
-            Questions fréquentes
-          </h2>
-          <p className="mt-2 text-sm text-gray-400">Tout ce que vous devez savoir avant de réserver sur D-BILLET.</p>
-        </div>
-        <div className="space-y-2.5">
-          {FAQ_DATA.map((faq, index) => (
-            <div key={faq.question} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
-              <button
-                onClick={() => setOpenFaq(openFaq === index ? null : index)}
-                className="flex w-full items-center justify-between gap-4 p-4 text-left transition-colors hover:bg-white/[0.03] sm:p-5"
-                aria-expanded={openFaq === index}
-              >
-                <span className="font-medium text-white">{faq.question}</span>
-                {openFaq === index ? (
-                  <Minus className="flex-shrink-0 text-gold" size={18} />
-                ) : (
-                  <Plus className="flex-shrink-0 text-gold" size={18} />
-                )}
-              </button>
-              {openFaq === index && (
-                <div className="border-t border-white/10 px-4 pb-4 pt-3 text-sm leading-6 text-gray-400 sm:px-5">{faq.answer}</div>
-              )}
+      <section className="section container-page" aria-labelledby="why">
+        <h2 id="why" className="title-2">Pourquoi choisir D-BILLET</h2>
+        <div className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {REASONS.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="flex gap-4">
+              <Icon size={26} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
+              <div><h3 className="title-3">{title}</h3><p className="mt-1 leading-7 text-muted-foreground">{text}</p></div>
             </div>
           ))}
         </div>
       </section>
-    </div>
-  );
-};
 
-const QuickAction = ({ to, title, subtitle, icon: Icon, accent }) => (
-  <Link
-    to={to}
-    className="surface group relative flex flex-col justify-between overflow-hidden p-4 transition-all hover:border-white/20 active:scale-[0.98] sm:p-6"
-  >
-    <div
-      className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl sm:mb-8"
-      style={{ backgroundColor: `${accent}1f` }}
-    >
-      <Icon size={24} style={{ color: accent }} className="transition-transform group-hover:scale-110" />
-    </div>
-    <div>
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-lg font-bold text-white sm:text-xl">{title}</h2>
-        <ChevronRight className="text-gray-500 transition-colors group-hover:text-white" size={18} />
-      </div>
-      <p className="mt-0.5 text-[13px] text-gray-400">{subtitle}</p>
-    </div>
-  </Link>
-);
-
-const CategoryChip = ({ active, onClick, label, icon: Icon, color, testId }) => (
-  <button
-    onClick={onClick}
-    data-testid={testId}
-    className={`snap-start flex flex-shrink-0 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition-all ${
-      active
-        ? 'border-gold/50 bg-gold/15 text-white'
-        : 'border-white/10 bg-white/[0.03] text-gray-300 hover:border-white/20 hover:text-white'
-    }`}
-  >
-    <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ backgroundColor: `${color}26` }}>
-      <Icon size={14} style={{ color }} />
-    </span>
-    {label}
-  </button>
-);
-
-const EventCard = ({ event }) => {
-  const eventPath = `/events/${event.id}/${event.slug || slugify(event.title)}`;
-  const minPrice = event.min_price || event.price || 0;
-
-  return (
-    <Link
-      to={eventPath}
-      className="group block overflow-hidden surface transition-all hover:-translate-y-1 hover:border-gold/30 active:scale-[0.99]"
-    >
-      <div className="relative h-48 overflow-hidden sm:h-52">
-        <img
-          src={event.image_url || '/images/dbillet-logo.png'}
-          alt={`Billet ${event.title} à Djibouti`}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent" />
-        <div className="absolute left-3 top-3 rounded-full px-3 py-1 text-[11px] font-semibold text-black" style={{ backgroundColor: getCategoryColor(event.category) }}>
-          {getCategoryLabel(event.category)}
-        </div>
-      </div>
-
-      <div className="space-y-3 p-4 sm:p-5">
-        <h3 className="line-clamp-2 font-display text-base font-bold leading-6 text-white">{event.title}</h3>
-        <p className="line-clamp-2 text-[13px] leading-6 text-gray-400">{event.description}</p>
-        <div className="flex items-center justify-between border-t border-white/10 pt-3">
-          <div className="flex items-center gap-1.5 text-[13px] text-gray-400">
-            <Calendar size={15} className="text-gold" />
-            <span>{formatDate(event.date)}</span>
+      <section className="on-navy bg-navy text-white" aria-labelledby="trust">
+        <div className="container-page section grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
+          <div>
+            <h2 id="trust" className="title-2">Un billet, une seule entrée</h2>
+            <p className="mt-4 max-w-md leading-7 text-white/80">Chaque QR code est unique et ne passe qu'une fois au contrôle. Une copie ou une capture d'écran ne fait pas entrer une deuxième personne.</p>
+            {payment.status === 'live' && (
+              <div className="mt-7 flex items-center gap-4">
+                <img src="/images/waafi-logo.png" alt="Waafi" width="52" height="52" loading="lazy" className="h-[52px] w-[52px] rounded-xl bg-white object-contain" />
+                <p className="font-semibold">Paiement Waafi actif</p>
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-white">
-            <Ticket size={15} className="text-gold" />
-            <span>{minPrice > 0 ? formatPrice(minPrice) : 'Gratuit'}</span>
-          </div>
+          <ul className="divide-y divide-white/15 border-y border-white/15">
+            {[
+              [ShieldCheck, 'Billets signés', "Une signature numérique permet à l'agent de repérer un faux billet, même sans réseau."],
+              [CreditCard, 'Paiement confirmé avant émission', "Un billet ne devient valide qu'après la confirmation du paiement par le prestataire."],
+              [ScanLine, 'Contrôle en temps réel', 'Un billet déjà scanné est refusé au deuxième passage.'],
+            ].map(([Icon, title, text]) => (
+              <li key={title} className="flex gap-4 py-5">
+                <Icon size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-gold" />
+                <div><h3 className="font-bold">{title}</h3><p className="mt-1 leading-7 text-white/80">{text}</p></div>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
-    </Link>
+      </section>
+
+      {testimonials.length > 0 && (
+        <section className="section container-page" aria-labelledby="reviews">
+          <h2 id="reviews" className="title-2">Ce que disent nos clients</h2>
+          <div className="mt-8 grid gap-5 md:grid-cols-3">
+            {testimonials.slice(0, 3).map((item) => (
+              <figure key={item.id || item.author} className="surface p-6">
+                <blockquote className="leading-7">{item.content}</blockquote>
+                <figcaption className="mt-4 font-bold">{item.author}{item.role && <span className="block text-sm font-medium text-muted-foreground">{item.role}</span>}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="section container-page" aria-labelledby="organisers">
+        <div className="reveal grid overflow-hidden rounded-3xl bg-primary text-white md:grid-cols-[1.2fr_0.8fr]">
+          <div className="on-navy p-7 sm:p-12">
+            <h2 id="organisers" className="title-2">Faites grandir vos événements avec D-BILLET.</h2>
+            <p className="mt-4 max-w-lg leading-7 text-white/85">Publiez votre événement, suivez les ventes en direct, créez des codes promo et contrôlez les entrées avec un simple téléphone.</p>
+            <Link to="/organisateurs" className="btn btn-gold mt-7">Devenir organisateur</Link>
+          </div>
+          <img src="/illustrations/event.svg" alt="" loading="lazy" className="hidden h-full w-full object-cover md:block" />
+        </div>
+      </section>
+
+      <section className="section border-t border-border bg-white" aria-labelledby="faq">
+        <div className="container-page grid gap-8 lg:grid-cols-[0.7fr_1.3fr]">
+          <div>
+            <h2 id="faq" className="title-2">Questions fréquentes</h2>
+            <p className="mt-3 leading-7 text-muted-foreground">Votre réponse n'y est pas ?</p>
+            <Link to="/aide#contact" className="link inline-flex min-h-[44px] items-center">Contacter l'assistance</Link>
+          </div>
+          <FaqList />
+        </div>
+      </section>
+    </>
   );
 };
 
