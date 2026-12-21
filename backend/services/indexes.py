@@ -75,6 +75,9 @@ _INDEX_SPEC = {
         ([("session_id", 1)], {}),
         ([("user_id", 1)], {}),
     ],
+    "partner_requests": [
+        ([("status", 1), ("created_at", -1)], {}),
+    ],
     "testimonials": [
         ([("approved", 1)], {}),
     ],

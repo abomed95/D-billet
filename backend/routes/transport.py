@@ -3,12 +3,13 @@ Transport routes (Train & Ferry) with vehicle support
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 import uuid
 
 from config import db, TRAIN_PRICE, DAY_TO_WEEKDAY
 from models import TrainBookingRequest
+from services.payment_guard import GATEWAY, resolve_payment_mode
 from services import build_qr_payload, get_current_user, waafipay, start_waafi_payment, pay_with_waafi_wallet
 
 router = APIRouter(tags=["Transport"])
@@ -163,6 +164,38 @@ async def _record_transport_promo_usage(promo: dict, final_total: int):
     )
 
 
+DJIBOUTI_TZ = timezone(timedelta(hours=3))
+MAX_PASSENGERS_PER_BOOKING = 10
+
+
+def _today_in_djibouti():
+    return datetime.now(DJIBOUTI_TZ).date()
+
+
+def _check_booking_basics(trip_date: datetime, passengers: list) -> None:
+    """Refuse past departures and empty or oversized parties."""
+    if trip_date.date() < _today_in_djibouti():
+        raise HTTPException(status_code=400, detail="Cette date de depart est passee")
+    if not passengers:
+        raise HTTPException(status_code=400, detail="Ajoutez au moins un voyageur")
+    if len(passengers) > MAX_PASSENGERS_PER_BOOKING:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Maximum {MAX_PASSENGERS_PER_BOOKING} voyageurs par reservation",
+        )
+
+
+def _calendar_dates(start: Optional[str], days: int) -> list:
+    today = _today_in_djibouti()
+    first = today
+    if start:
+        try:
+            first = max(today, datetime.strptime(start, "%Y-%m-%d").date())
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Format de date invalide")
+    return [(first + timedelta(days=offset)).isoformat() for offset in range(days)]
+
+
 # ============== FERRY HELPER ==============
 
 async def get_ferry_settings():
@@ -282,16 +315,25 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
     if not day_schedule.get("active"):
         return {"date": date, "has_service": False, "message": "Pas de service ce jour", "trips": []}
 
-    cancellation = await _find_transport_cancellation("ferry", date, destination)
-    if cancellation:
+    announcements = await _list_public_transport_announcements("ferry", date, destination)
+    cancellations = [a for a in announcements if a.get("announcement_type") == "cancellation"]
+    # A cancellation naming a destination stops that route only: the other
+    # crossing of the day still sails.
+    cancelled_routes = {a["destination"].lower() for a in cancellations if a.get("destination")}
+    cancellation = next((a for a in cancellations if not a.get("destination")), None)
+
+    def _cancelled(reason: dict) -> dict:
         return {
             "date": date,
             "has_service": False,
-            "message": cancellation.get("message") or cancellation.get("title") or "Voyage annule",
-            "announcement": cancellation,
+            "message": reason.get("message") or reason.get("title") or "Voyage annule",
+            "announcement": reason,
             "trips": [],
         }
-    
+
+    if cancellation:
+        return _cancelled(cancellation)
+
     # Check if day has multiple routes (Tadjoura and Obock)
     routes = day_schedule.get("routes", [])
     trips = []
@@ -340,6 +382,11 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
                 }
             ]
     
+    if cancelled_routes:
+        trips = [t for t in trips if t["destination"].lower() not in cancelled_routes]
+        if not trips:
+            return _cancelled(cancellations[0])
+
     # Get remaining capacity
     booked_passengers = await db.tickets.count_documents({
         "type": "ferry",
@@ -359,7 +406,7 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
         "has_service": len(trips) > 0,
         "day": day_schedule.get("day_label"),
         "trips": trips,
-        "announcements": await _list_public_transport_announcements("ferry", date, destination),
+        "announcements": announcements,
         "capacity": {
             "passengers_remaining": max(0, max_passengers - booked_passengers),
             "vehicles_remaining": max(0, max_vehicles - booked_vehicles),
@@ -371,6 +418,27 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
     }
 
 
+@router.get("/ferry/calendar")
+async def get_ferry_calendar(
+    start: Optional[str] = None,
+    days: int = Query(14, ge=1, le=31),
+):
+    """Service status for each of the next `days` days, so clients need no rule."""
+    return {"days": [
+        _calendar_day(await get_ferry_trips(date=date, destination=None))
+        for date in _calendar_dates(start, days)
+    ]}
+
+
+def _calendar_day(day: dict) -> dict:
+    return {
+        "date": day["date"],
+        "has_service": bool(day.get("has_service")),
+        "message": day.get("message"),
+        "trips": day.get("trips", []),
+    }
+
+
 @router.post("/ferry/book")
 async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_current_user)):
     """Book ferry tickets for passengers and vehicles"""
@@ -379,6 +447,10 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     except ValueError:
         raise HTTPException(status_code=400, detail="Format de date invalide")
     
+    _check_booking_basics(trip_date, booking.passengers)
+    if booking.trip_type not in ("aller", "retour"):
+        raise HTTPException(status_code=400, detail="Sens de traversee invalide")
+
     weekday = trip_date.weekday()
     _, schedule_by_weekday = await get_dynamic_ferry_schedule()
     ferry_settings = await get_ferry_settings()
@@ -455,13 +527,16 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     # Calculate total
     passenger_total = 0
     for p in booking.passengers:
-        if p.age and p.age < child_free_age:
+        if p.age is not None and p.age < child_free_age:
             continue  # Free for children
         passenger_total += passenger_price
     
     vehicle_total = 0
     for v in booking.vehicles:
-        vt = vehicle_types.get(v.vehicle_type, {})
+        vt = vehicle_types.get(v.vehicle_type)
+        # An unknown type used to be priced at 0 and board for free.
+        if vt is None:
+            raise HTTPException(status_code=400, detail="Type de vehicule inconnu")
         vehicle_total += vt.get("price", 0)
     
     total_price = passenger_total + vehicle_total
@@ -475,16 +550,14 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     
     final_total = total_price - discount
 
-    use_waafi = waafipay.is_available() and booking.payment_method == "waafi"
-    if waafipay.is_available() and booking.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
-    if use_waafi and waafipay.is_api_configured() and not (booking.payer_phone or user.get("phone")):
-        raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
+    mode = resolve_payment_mode(
+        amount=final_total,
+        payment_method=booking.payment_method,
+        phone=booking.payer_phone or user.get("phone"),
+    )
+    use_waafi = mode == GATEWAY
     ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    payment_status = "pending" if use_waafi else mode
     ticket_ids = []
     vehicle_ids = []
 
@@ -500,7 +573,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
             departure=booking.date,
         )
 
-        is_child = passenger.age and passenger.age < child_free_age
+        is_child = passenger.age is not None and passenger.age < child_free_age
         ticket_price = 0 if is_child else passenger_price
 
         ticket_doc = {
@@ -711,6 +784,18 @@ async def get_train_trips(date: str):
     }
 
 
+@router.get("/train/calendar")
+async def get_train_calendar(
+    start: Optional[str] = None,
+    days: int = Query(14, ge=1, le=31),
+):
+    """Service status for each of the next `days` days, so clients need no rule."""
+    return {"days": [
+        _calendar_day(await get_train_trips(date=date))
+        for date in _calendar_dates(start, days)
+    ]}
+
+
 @router.post("/train/book")
 async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_current_user)):
     try:
@@ -718,6 +803,8 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     except ValueError:
         raise HTTPException(status_code=400, detail="Format de date invalide")
     
+    _check_booking_basics(trip_date, booking.passengers)
+
     day = trip_date.day
     is_odd = day % 2 == 1
     
@@ -739,6 +826,8 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     
     settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
     train_settings = settings.get("train", {}) if settings else {}
+    if not train_settings.get("active", True):
+        raise HTTPException(status_code=400, detail="Service train suspendu")
     departure_time = train_settings.get("departure_time", "06:00")
     price = train_settings.get("price", TRAIN_PRICE)
     
@@ -750,16 +839,14 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
         discount = _calculate_discount_amount(total_price, promo)
     final_total = total_price - discount
 
-    use_waafi = waafipay.is_available() and booking.payment_method == "waafi"
-    if waafipay.is_available() and booking.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
-    if use_waafi and waafipay.is_api_configured() and not (booking.payer_phone or user.get("phone")):
-        raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
+    mode = resolve_payment_mode(
+        amount=final_total,
+        payment_method=booking.payment_method,
+        phone=booking.payer_phone or user.get("phone"),
+    )
+    use_waafi = mode == GATEWAY
     ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    payment_status = "pending" if use_waafi else mode
     ticket_ids = []
 
     tickets_created = []

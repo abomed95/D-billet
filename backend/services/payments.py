@@ -150,9 +150,31 @@ async def pay_with_waafi_wallet(
     except waafipay.WaafiPayError as exc:
         await _rollback_reservation(ticket_ids, vehicle_ids, sold_adjustments)
         logger.error("WaafiPay wallet debit failed (source=%s, user=%s): %s", source, user.get("id"), exc)
+        # A timeout says nothing about the wallet: the customer may well have
+        # typed their PIN. Leave a trace so support can reconcile the debit.
+        now = _now()
+        await db.payments.insert_one({
+            "id": str(uuid.uuid4()),
+            "reference_id": reference_id,
+            "provider": "waafipay",
+            "payment_method": "waafi",
+            "flow": "api_purchase",
+            "user_id": user["id"],
+            "source": source,
+            "amount": amount,
+            "currency": currency,
+            "status": "to_reconcile",
+            "ticket_ids": [],
+            "description": description,
+            "created_at": now,
+            "updated_at": now,
+        })
         raise HTTPException(
             status_code=502,
-            detail="Le paiement WaafiPay est momentanement indisponible. Merci de reessayer dans un instant.",
+            detail=(
+                "Nous n'avons pas recu la confirmation de Waafi. Si votre compte a ete debite, "
+                f"contactez le support avec la reference {reference_id}."
+            ),
         ) from exc
 
     now = _now()

@@ -1,7 +1,7 @@
 """
 Demo/local data seeding helpers.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 
 from config import db
@@ -48,9 +48,10 @@ DEMO_EVENT = {
     "description": "Evenement de demonstration pour verifier rapidement la plateforme locale.",
     "category": "concerts",
     "venue": "Palais du Peuple, Djibouti",
-    "date": "2026-06-20",
+    # Always ahead of today, so the demo event stays bookable.
+    "date": (datetime.now(timezone.utc) + timedelta(days=45)).strftime("%Y-%m-%d"),
     "time": "20:00",
-    "image_url": "https://images.unsplash.com/photo-1501386761578-eac5c94b800a",
+    "image_url": None,
     "featured": True,
     "status": "approved",
     "ticket_types": [

@@ -7,6 +7,7 @@ import uuid
 
 from config import db
 from models import CartItemAdd, CheckoutRequest
+from services.payment_guard import GATEWAY, resolve_payment_mode
 from services import build_qr_payload, release_event_seats, reserve_event_seats, get_current_user, waafipay, start_waafi_payment, pay_with_waafi_wallet
 
 router = APIRouter(tags=["Cart"])
@@ -142,26 +143,6 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
     discount = 0
     promo_code = cart.get("promo_code") or checkout_data.promo_code
 
-    # Route "waafi" through the real WaafiPay gateway when it is configured.
-    # Any other method (or an unconfigured gateway) keeps the legacy behaviour
-    # of issuing valid tickets immediately (simulated payment).
-    use_waafi = (
-        waafipay.is_available()
-        and checkout_data.payment_method == "waafi"
-    )
-
-    # Only WaafiPay is live for now; D-Money and CAC Pay are not yet available.
-    if waafipay.is_available() and checkout_data.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
-
-    # Direct wallet debit requires the customer's Waafi number up front.
-    if use_waafi and waafipay.is_api_configured():
-        if not (checkout_data.payer_phone or user.get("phone")):
-            raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
-
     for item in cart["items"]:
         event = await db.events.find_one({"id": item["event_id"]})
         if not event:
@@ -171,6 +152,7 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
             total += ticket_type["price"] * item["quantity"]
 
     promo = None
+    promo_usage = None
     if promo_code:
         promo = await db.promo_codes.find_one({"code": promo_code.upper()})
         if promo and promo["uses"] < promo["max_uses"]:
@@ -178,18 +160,22 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
                 discount = int(total * promo["discount_value"] / 100)
             else:
                 discount = min(promo["discount_value"], total)
-            # For simulated payments the promo is consumed immediately; for the
-            # WaafiPay flow it is recorded only after the payment is confirmed.
-            if not use_waafi:
-                await db.promo_codes.update_one(
-                    {"code": promo_code.upper()},
-                    {"$inc": {"uses": 1, "total_sales": total - discount}}
-                )
+            promo_usage = {"uses": 1, "total_sales": total - discount}
 
     final_total = total - discount
 
+    mode = resolve_payment_mode(
+        amount=final_total,
+        payment_method=checkout_data.payment_method,
+        phone=checkout_data.payer_phone or user.get("phone"),
+    )
+    use_waafi = mode == GATEWAY
+    # The WaafiPay flow records the promo only once the payment is confirmed.
+    if promo_usage and not use_waafi:
+        await db.promo_codes.update_one({"code": promo_code.upper()}, {"$inc": promo_usage})
+
     ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    payment_status = "pending" if use_waafi else mode
     ticket_ids = []
     sold_adjustments = []
 

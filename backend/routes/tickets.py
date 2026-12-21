@@ -13,6 +13,13 @@ from services import parse_qr_payload, ticket_public_key, get_current_user, gene
 
 router = APIRouter(tags=["Tickets"])
 
+PUBLIC_TICKET_FIELDS = (
+    "id", "type", "event_id", "event_title", "event_date", "event_time",
+    "event_venue", "destination", "trip_type", "ticket_type", "passenger_name",
+    "holder_name", "status", "payment_status", "price", "qr_code_data",
+    "used_at", "created_at",
+)
+
 
 @router.get("/tickets")
 async def get_my_tickets(user: dict = Depends(get_current_user)):
@@ -43,7 +50,7 @@ async def get_ticket_view(ticket_id: str):
         qr = qrcode.QRCode(version=1, box_size=10, border=4)
         qr.add_data(ticket["qr_code_data"])
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="white", back_color="#0A0A0F")
+        qr_img = qr.make_image(fill_color="black", back_color="white")
 
         buffer = BytesIO()
         qr_img.save(buffer, format="PNG")
@@ -57,8 +64,10 @@ async def get_ticket_view(ticket_id: str):
     encoded_text = quote(whatsapp_text)
     whatsapp_url = f"https://wa.me/?text={encoded_text}"
     
+    # Anyone holding the link can open this page, and links get forwarded on
+    # WhatsApp: identity document, phone number and account id stay out of it.
     return {
-        **ticket,
+        **{key: ticket[key] for key in PUBLIC_TICKET_FIELDS if key in ticket},
         "qr_code_image": qr_data_uri,
         "share_url": share_url,
         "whatsapp_url": whatsapp_url
@@ -70,8 +79,11 @@ async def download_ticket_pdf(ticket_id: str, user: dict = Depends(get_current_u
     ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
     if not ticket:
         raise HTTPException(status_code=404, detail="Billet non trouve")
-    if ticket["user_id"] != user["id"] and user.get("role") not in ["admin", "organizer"]:
+    if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Acces refuse")
+    # A PDF looks final, so an unpaid or cancelled ticket never gets one.
+    if ticket.get("status") not in ("valid", "used"):
+        raise HTTPException(status_code=409, detail="Ce billet n'est pas confirme")
     
     pdf_buffer = generate_ticket_pdf(ticket)
     
@@ -175,10 +187,19 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
             "color": "red"
         }
 
-    await db.tickets.update_one(
-        {"id": ticket_id},
+    # Conditional on "valid": two gates scanning the same QR at the same moment
+    # must not both let someone in.
+    claimed = await db.tickets.update_one(
+        {"id": ticket_id, "status": "valid"},
         {"$set": {"status": "used", "used_at": datetime.now(timezone.utc).isoformat()}}
     )
+    if claimed.matched_count != 1:
+        return {
+            "valid": False,
+            "status": "already_used",
+            "message": "Billet deja utilise",
+            "color": "red",
+        }
     
     return {
         "valid": True,

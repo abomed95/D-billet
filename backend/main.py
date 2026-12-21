@@ -22,6 +22,7 @@ from routes import (
     seo_router,
     setup_router,
     payments_router,
+    partners_router,
 )
 from routes.transport_organizer import router as transport_organizer_router
 from config import (
@@ -227,6 +228,7 @@ app.include_router(transport_organizer_router, prefix="/api")
 app.include_router(seo_router, prefix="/api")
 app.include_router(setup_router, prefix="/api")
 app.include_router(payments_router, prefix="/api")
+app.include_router(partners_router, prefix="/api")
 
 
 # Background bootstrap task, kept referenced so it is not garbage-collected

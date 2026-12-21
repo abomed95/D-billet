@@ -46,7 +46,20 @@ async def get_admin_stats(admin: dict = Depends(get_admin_user)):
     
     platform_revenue = int(total_revenue * commission_rate / 100)
     
+    # Real gateway outcomes. None when no payment was ever attempted, so the
+    # dashboard can say "no data" instead of showing a made-up rate.
+    paid = await db.payments.count_documents({"status": "paid"})
+    failed = await db.payments.count_documents({"status": {"$in": ["failed", "cancelled"]}})
+    waiting = await db.payments.count_documents({"status": "pending"})
+    to_reconcile = await db.payments.count_documents({"status": "to_reconcile"})
+    settled = paid + failed
+
     return {
+        "payments_paid": paid,
+        "payments_failed": failed,
+        "payments_pending": waiting,
+        "payments_to_reconcile": to_reconcile,
+        "payment_success_rate": round(100 * paid / settled, 1) if settled else None,
         "total_users": total_users,
         "total_organizers": total_organizers,
         "total_events": total_events,
@@ -63,13 +76,20 @@ async def get_admin_alerts(admin: dict = Depends(get_admin_user)):
     """Get urgent alerts for admin dashboard"""
     pending_events = await db.events.count_documents({"status": "pending"})
     pending_payouts = await db.payouts.count_documents({"status": "pending"})
+    partner_requests = await db.partner_requests.count_documents({"status": "new"})
+    to_reconcile = await db.payments.count_documents({"status": "to_reconcile"})
     pending_refunds = await db.refunds.count_documents({"status": "pending"}) if "refunds" in await db.list_collection_names() else 0
     
     return {
         "pending_events": pending_events,
         "pending_payouts": pending_payouts,
         "pending_refunds": pending_refunds,
-        "total_alerts": pending_events + pending_payouts + pending_refunds
+        "partner_requests": partner_requests,
+        "payments_to_reconcile": to_reconcile,
+        "total_alerts": (
+            pending_events + pending_payouts + pending_refunds
+            + partner_requests + to_reconcile
+        ),
     }
 
 
@@ -238,6 +258,18 @@ async def set_user_commission(user_id: str, commission_rate: float = Query(...),
 
 
 # ============== TRANSACTIONS ==============
+
+@router.get("/payments")
+async def get_payments(
+    admin: dict = Depends(get_admin_user),
+    status: Optional[str] = None,
+):
+    """Gateway payments, including those support still has to reconcile."""
+    query = {"status": status} if status else {}
+    return await db.payments.find(
+        query, {"_id": 0, "hpp_url": 0, "sold_adjustments": 0}
+    ).sort("created_at", -1).to_list(200)
+
 
 @router.get("/transactions")
 async def get_transactions(
