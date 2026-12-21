@@ -1,5 +1,7 @@
-/* No web font: the system stack (SF Pro on Apple, Roboto on Android) renders
-   at once and costs no request on a slow connection. */
+/* D-BILLET design system. Tokens and rules are documented in
+   docs/DESIGN-SYSTEM.md; change a value here, not in a page. */
+
+/* The Manrope @font-face sits in public/index.html, next to its preload. */
 
 @tailwind base;
 @tailwind components;
@@ -7,229 +9,296 @@
 
 @layer base {
     :root {
-        /* Neutral dark surfaces, gold as the single accent */
-        --background: 0 0% 2%;
-        --foreground: 240 5% 96%;
-        --card: 240 3% 9%;
-        --card-foreground: 240 5% 96%;
-        --popover: 240 3% 11%;
-        --popover-foreground: 240 5% 96%;
-        --primary: 46 65% 52%;
-        --primary-foreground: 0 0% 4%;
-        --secondary: 240 3% 15%;
-        --secondary-foreground: 240 5% 96%;
-        --muted: 240 3% 13%;
-        --muted-foreground: 240 4% 64%;
-        --accent: 240 3% 15%;
-        --accent-foreground: 240 5% 96%;
-        --destructive: 0 84% 60%;
+        --background: 216 33% 97%;          /* #F5F7FA */
+        --foreground: 222 54% 14%;          /* #101B35 navy */
+        --card: 0 0% 100%;
+        --card-foreground: 222 54% 14%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 222 54% 14%;
+        --primary: 219 75% 36%;             /* #1746A2 */
+        --primary-foreground: 0 0% 100%;
+        --secondary: 218 40% 94%;
+        --secondary-foreground: 222 54% 14%;
+        --muted: 216 33% 95%;
+        --muted-foreground: 218 17% 38%;    /* 6.4:1 on white */
+        --accent: 218 70% 95%;
+        --accent-foreground: 219 75% 30%;
+        --destructive: 0 72% 42%;
         --destructive-foreground: 0 0% 100%;
-        --border: 240 3% 17%;
-        --input: 240 3% 15%;
-        --ring: 46 65% 52%;
-        --radius: 1rem;
+        --success: 158 75% 25%;
+        --warning: 30 90% 32%;
+        --border: 217 26% 88%;
+        --input: 217 22% 78%;
+        --ring: 220 70% 50%;                /* #2864D8 */
+        --radius: 0.75rem;
 
-        --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        --navy: 222 54% 14%;
+        --navy-raised: 222 45% 20%;
+        --gold: 41 57% 63%;                 /* #D6B56D, on navy only */
 
-        /* Category colors */
-        --cinema: 342 100% 50%;
-        --football: 157 100% 50%;
-        --ferry: 187 100% 50%;
-        --train: 50 100% 50%;
-        --concerts: 267 100% 50%;
-        --conferences: 24 100% 50%;
+        /* Service colours, each at least 5:1 on white */
+        --train: 24 72% 34%;                /* laterite */
+        --ferry: 193 82% 28%;               /* Gulf of Tadjoura */
+        --event: 219 75% 36%;
+        --leisure: 262 45% 42%;
+
+        --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        --font-display: var(--font-sans);
+        --font-mono: var(--font-sans);            /* figures: same family, tabular digits */
     }
-    
+
     * {
         @apply border-border;
     }
-    
+
+    html {
+        scroll-padding-top: 5rem;
+        -webkit-text-size-adjust: 100%;
+    }
+
     body {
         @apply bg-background text-foreground antialiased;
         font-family: var(--font-sans);
         margin: 0;
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-        text-rendering: optimizeLegibility;
+        overflow-x: hidden;
     }
 
     h1, h2, h3 {
         letter-spacing: -0.022em;
+        text-wrap: balance;
     }
 
     :focus-visible {
-        outline: 2px solid hsl(var(--ring));
+        outline: 3px solid hsl(var(--ring));
         outline-offset: 2px;
+    }
+
+    .on-navy :focus-visible {
+        outline-color: hsl(var(--gold));
+    }
+}
+
+@layer components {
+    .font-mono { font-variant-numeric: tabular-nums; }
+
+    /* Layout */
+    .container-page {
+        @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+    }
+
+    .section {
+        @apply py-14 md:py-20;
+    }
+
+    /* Type */
+    .title-1 {
+        @apply text-[2rem] font-extrabold leading-[1.1] sm:text-4xl;
+    }
+
+    .title-2 {
+        @apply text-2xl font-extrabold leading-tight sm:text-[2rem];
+    }
+
+    .title-3 {
+        @apply text-lg font-bold leading-snug;
+    }
+
+    .lead {
+        @apply text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8;
+    }
+
+    .amount {
+        @apply whitespace-nowrap font-bold;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Surfaces */
+    .panel {
+        @apply border border-border bg-card;
+    }
+
+    .surface {
+        @apply rounded-2xl border border-border bg-card;
+        box-shadow: 0 1px 2px rgba(16, 27, 53, 0.04);
+    }
+
+    .surface-inset {
+        @apply rounded-xl bg-muted;
+    }
+
+    .surface-navy {
+        @apply bg-navy text-white;
+    }
+
+    /* Buttons. Minimum 48px tall: thumbs, gloves, moving ferries. */
+    .btn {
+        @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-bold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+    }
+
+    .btn-primary {
+        @apply bg-primary text-white hover:bg-[#123A8A];
+    }
+
+    .btn-secondary {
+        @apply border border-input bg-white text-foreground hover:border-primary hover:text-primary;
+    }
+
+    .btn-gold {
+        @apply bg-gold text-navy hover:bg-[#E2C687];
+    }
+
+    .btn-ghost-navy {
+        @apply border border-white/30 text-white hover:border-white hover:bg-white/10;
+    }
+
+    .link {
+        @apply font-bold text-primary underline-offset-4 hover:underline;
+    }
+
+    /* Forms */
+    .field-label {
+        @apply mb-1.5 block text-sm font-semibold text-foreground;
+    }
+
+    .field {
+        /* 16px text: anything smaller makes iOS zoom in on focus. */
+        @apply block h-12 w-full min-w-0 rounded-xl border border-input bg-white px-3.5 text-base text-foreground transition-colors placeholder:text-[#7A869B] hover:border-[#9AA7BD] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25;
+    }
+
+    .field[aria-invalid='true'] {
+        @apply border-destructive;
+    }
+
+    textarea.field {
+        @apply h-auto py-3;
+    }
+
+    .field-error {
+        @apply mt-1.5 text-sm font-medium text-destructive;
+    }
+
+    .field-hint {
+        @apply mt-1.5 text-sm text-muted-foreground;
+    }
+
+    /* Selectable chips (dates, categories) */
+    .chip {
+        @apply inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-input bg-white px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary;
+    }
+
+    .chip[aria-pressed='true'],
+    .chip[aria-selected='true'] {
+        @apply border-primary bg-primary text-white;
+    }
+
+    /* Status */
+    .badge {
+        @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold;
+    }
+
+    .badge-success { @apply bg-[#E3F4EC] text-success; }
+    .badge-warning { @apply bg-[#FDF0DC] text-warning; }
+    .badge-danger { @apply bg-[#FCE9E9] text-destructive; }
+    .badge-neutral { @apply bg-secondary text-muted-foreground; }
+
+    .notice {
+        @apply flex items-start gap-3 rounded-xl p-4 text-sm leading-6;
+    }
+
+    .notice-info { @apply bg-accent text-accent-foreground; }
+    .notice-success { @apply bg-[#E3F4EC] text-success; }
+    .notice-warning { @apply bg-[#FDF0DC] text-warning; }
+    .notice-danger { @apply bg-[#FCE9E9] font-medium text-destructive; }
+
+    /* The ticket edge: two notches and a dashed line between them. Parent sets
+       the colour showing through the notches with --notch. */
+    .perforation {
+        @apply relative h-6;
+    }
+
+    .perforation::before {
+        content: '';
+        position: absolute;
+        inset: 50% 22px auto;
+        border-top: 2px dashed hsl(var(--border));
+    }
+
+    .perforation > i {
+        position: absolute;
+        top: 0;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: hsl(var(--notch, var(--background)));
+    }
+
+    .perforation > i:first-child { left: -12px; }
+    .perforation > i:last-child { right: -12px; }
+
+    /* Navigation bars only: blur is costly on entry-level phones. */
+    .glass {
+        @apply border-border bg-white;
     }
 }
 
 @layer utilities {
-    .font-unbounded {
-        font-family: var(--font-display);
-        letter-spacing: -0.02em;
-    }
-
-        .font-display {
-        font-family: var(--font-display);
-        letter-spacing: -0.03em;
-    }
-
-    .font-sans-jakarta {
-        font-family: var(--font-sans);
-    }
-
-    .font-manrope {
-        font-family: var(--font-sans);
-    }
-
-    /* Layout containers: one page width, one card surface */
-    .container-page {
-        @apply mx-auto w-full max-w-2xl px-4 lg:max-w-6xl lg:px-6;
-    }
-
-    /* Opaque card: no backdrop blur, which is costly on entry-level phones */
-    .panel {
-        @apply border border-white/10 bg-card;
-    }
-
-    .surface {
-        @apply rounded-3xl border border-white/10 bg-card;
-    }
-
-    .surface-inset {
-        @apply rounded-2xl border border-white/10 bg-white/[0.03];
-    }
-
-    /* App-like helpers */
     .safe-bottom {
         padding-bottom: env(safe-area-inset-bottom);
     }
 
-    .app-shadow {
-        box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
-            0 24px 60px -24px rgba(0, 0, 0, 0.7);
-    }
-
-    .gold-text-gradient {
-        background: linear-gradient(120deg, #F4D03F 0%, #D4AF37 55%, #B8860B 100%);
-        -webkit-background-clip: text;
-        background-clip: text;
-        -webkit-text-fill-color: transparent;
-        color: transparent;
-    }
-
-    .snap-x-mandatory {
-        scroll-snap-type: x mandatory;
-    }
-
-    .snap-start {
-        scroll-snap-align: start;
-    }
-    
-    .font-mono {
-        font-family: var(--font-mono);
-        font-variant-numeric: tabular-nums;
-    }
-    
-    /* Translucent bar: keep for navigation and overlays only */
-    .glass {
-        @apply border border-white/10 backdrop-blur-xl;
-        background-color: rgba(28, 28, 30, 0.78);
-        -webkit-backdrop-filter: saturate(180%) blur(24px);
-        backdrop-filter: saturate(180%) blur(24px);
-    }
-    
-    .neon-glow {
-        box-shadow: 0 12px 30px -14px rgba(212, 175, 55, 0.55);
-    }
-    
-    .neon-glow-green {
-        box-shadow: 0 12px 30px -14px rgba(0, 240, 255, 0.45);
-    }
-    
-    .category-cinema {
-        @apply bg-[#FF375F] text-black;
-    }
-    
-    .category-football {
-        @apply bg-[#30D158] text-black;
-    }
-    
-    .category-ferry {
-        @apply bg-[#64D2FF] text-black;
-    }
-    
-    .category-train {
-        @apply bg-[#FFD60A] text-black;
-    }
-    
-    .category-concerts {
-        @apply bg-[#BF5AF2] text-black;
-    }
-    
-    .category-conferences {
-        @apply bg-[#FF9F0A] text-black;
-    }
-    
-    .text-gradient {
-        @apply bg-clip-text text-transparent bg-gradient-to-r from-gold-light to-gold-dark;
-    }
-    
-    /* Animations */
-    .animate-float {
-        animation: float 3s ease-in-out infinite;
-    }
-    
-    @keyframes float {
-        0%, 100% { transform: translateY(0px); }
-        50% { transform: translateY(-10px); }
-    }
-    
-    .animate-pulse-slow {
-        animation: pulse 3s ease-in-out infinite;
-    }
-    
-    /* Hide scrollbar */
-    .no-scrollbar::-webkit-scrollbar {
-        display: none;
-    }
-.no-scrollbar {
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar {
         -ms-overflow-style: none;
         scrollbar-width: none;
     }
 
-    .input-date-gold::-webkit-calendar-picker-indicator {
-        filter: brightness(0) saturate(100%) invert(72%) sepia(58%) saturate(522%) hue-rotate(7deg) brightness(92%) contrast(88%);
-        opacity: 1;
-        cursor: pointer;
+    .animate-page {
+        animation: page-in 0.22s ease-out;
     }
 
-    .input-date-gold::-webkit-datetime-edit,
-    .input-date-gold::-webkit-datetime-edit-text,
-    .input-date-gold::-webkit-datetime-edit-month-field,
-    .input-date-gold::-webkit-datetime-edit-day-field,
-    .input-date-gold::-webkit-datetime-edit-year-field {
-        color: #ffffff;
+    @keyframes page-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .lift {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    @media (hover: hover) {
+        .lift:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 16px 32px -16px rgba(16, 27, 53, 0.28);
+        }
+
+        .lift:hover .lift-zoom { transform: scale(1.04); }
+    }
+
+    .lift-zoom { transition: transform 0.4s ease; }
+}
+
+/* Sections rise in as they are scrolled to, without any JavaScript. Browsers
+   that lack scroll timelines, and people who asked for less motion, simply see
+   the content. */
+@media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+        .reveal {
+            animation: reveal linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 35%;
+        }
     }
 }
 
-/* Custom scrollbar for dark theme */
-::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+@keyframes reveal {
+    from { opacity: 0.25; transform: translateY(20px); }
+    to { opacity: 1; transform: none; }
 }
 
-::-webkit-scrollbar-track {
-    background: #0a0a0c;
-}
-
-::-webkit-scrollbar-thumb {
-    background: #2c2c2e;
-    border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: #555;
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
