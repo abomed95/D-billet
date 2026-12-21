@@ -28,7 +28,8 @@ import services.inventory as inventory  # noqa: E402
 import services.payments as payments  # noqa: E402
 from localdb import LocalAsyncDatabase  # noqa: E402
 from models import CartItemAdd, CheckoutRequest, TrainBookingRequest, UserLogin  # noqa: E402
-from routes import admin, auth, cart, content, partners, tickets, transport  # noqa: E402
+from routes import admin, auth, cart, content, organizer, partners, tickets, transport  # noqa: E402
+from routes import payments as payment_routes  # noqa: E402
 from services import hash_password, waafipay  # noqa: E402
 
 USER = {"id": "u1", "role": "user", "phone": None}
@@ -38,8 +39,8 @@ USER = {"id": "u1", "role": "user", "phone": None}
 def db(monkeypatch):
     path = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
     database = LocalAsyncDatabase(path)
-    for module in (config, auth_service, inventory, payments, admin, auth, cart,
-                   content, partners, tickets, transport):
+    for module in (config, auth_service, inventory, payments, payment_routes, admin, auth, cart,
+                   content, organizer, partners, tickets, transport):
         monkeypatch.setattr(module, "db", database, raising=False)
     monkeypatch.setattr(waafipay, "is_available", lambda: False)
     monkeypatch.setattr(waafipay, "is_api_configured", lambda: False)
@@ -307,3 +308,162 @@ def test_partner_request_refuses_bad_contact_details():
     with pytest.raises(ValidationError):
         partners.PartnerRequestCreate(
             full_name="Hodan", organization="Asso", phone="abcdefgh", activity="concerts")
+
+
+# ---------- figures and history ----------
+
+async def _sales(db):
+    now = transport.datetime.now(transport.timezone.utc).isoformat()
+    await db.events.insert_one({
+        "id": "e1", "organizer_id": "o1", "title": "Concert", "status": "approved",
+        "date": next_day(), "ticket_types": [],
+    })
+    rows = [("t1", "event", "e1", 1000, "valid"), ("t2", "event", "e1", 1000, "used"),
+            ("t3", "event", "e1", 1000, "pending"), ("t4", "train", "train", 500, "valid"),
+            ("t5", "ferry", "ferry", 1100, "valid"), ("t6", "ferry", "ferry", 1100, "cancelled")]
+    for ticket_id, kind, event_id, price, status in rows:
+        await db.tickets.insert_one({
+            "id": ticket_id, "type": kind, "event_id": event_id, "event_title": "Concert",
+            "price": price, "status": status, "user_id": "u1", "created_at": now,
+        })
+
+
+def test_admin_figures_only_count_confirmed_tickets_of_every_service(db):
+    run(_sales(db))
+    stats = run(admin.get_admin_stats({"id": "admin1", "role": "admin"}))
+    assert stats["by_service"]["event"] == {"tickets": 2, "revenue": 2000}
+    assert stats["by_service"]["train"] == {"tickets": 1, "revenue": 500}
+    assert stats["by_service"]["ferry"] == {"tickets": 1, "revenue": 1100}
+    assert stats["revenue_by_event"][0]["revenue"] == 2000
+    assert stats["revenue_by_event"][0]["count"] == 2
+
+
+def test_sales_chart_has_one_point_per_day_and_only_own_sales(db):
+    run(_sales(db))
+    chart = run(organizer.get_sales_chart(days=7, user={"id": "o1", "role": "organizer"}))
+    assert len(chart["data"]) == 7
+    assert chart["data"][-1]["revenue"] == 2000 and chart["data"][-1]["tickets"] == 2
+    other = run(organizer.get_sales_chart(days=7, user={"id": "o2", "role": "organizer"}))
+    assert sum(day["tickets"] for day in other["data"]) == 0
+
+
+def test_a_customer_only_lists_their_own_payments(db):
+    for payment_id, owner in (("p1", "u1"), ("p2", "u2")):
+        run(db.payments.insert_one({
+            "id": payment_id, "user_id": owner, "reference_id": payment_id, "amount": 500,
+            "status": "paid", "hpp_url": "https://secret", "created_at": "2026-12-01T00:00:00+00:00",
+        }))
+    mine = run(payment_routes.list_my_payments(USER))
+    assert [payment["reference_id"] for payment in mine] == ["p1"]
+    assert "hpp_url" not in mine[0] and "user_id" not in mine[0]
+
+
+def test_simulated_flag_goes_away_with_a_real_gateway(db, monkeypatch):
+    assert run(payment_routes.payments_config())["simulated"] is True
+    monkeypatch.setattr(waafipay, "is_available", lambda: True)
+    assert run(payment_routes.payments_config())["simulated"] is False
+
+
+# ---------- organizer back office ----------
+
+ORGANIZER = {"id": "o1", "role": "organizer", "full_name": "Orga"}
+
+
+async def _paid_sales(db):
+    for event_id, owner in (("e1", "o1"), ("e2", "o2")):
+        await db.events.insert_one({
+            "id": event_id, "organizer_id": owner, "title": event_id, "status": "approved",
+            "date": next_day(), "ticket_types": [],
+        })
+    await db.users.insert_one({"id": "u1", "full_name": "=HYPERLINK(1)", "phone": "77000001", "role": "guest"})
+    rows = [("t1", "e1", "paid", "valid", 9000), ("t2", "e1", "paid", "used", 10000),
+            ("t3", "e1", "pending", "pending", 10000), ("t4", "e1", "simulated", "valid", 10000),
+            ("t5", "e2", "paid", "valid", 10000)]
+    for ticket_id, event_id, payment_status, status, paid in rows:
+        await db.tickets.insert_one({
+            "id": ticket_id, "event_id": event_id, "event_title": event_id, "event_date": next_day(),
+            "user_id": "u1", "price": 10000, "amount_paid": paid, "status": status,
+            "payment_status": payment_status, "created_at": "2026-12-01T00:00:00+00:00",
+        })
+
+
+def test_balance_only_holds_money_really_collected(db, monkeypatch):
+    run(_paid_sales(db))
+    monkeypatch.setattr(organizer, "ALLOW_SIMULATED_PAYMENTS", False)
+    finances = run(organizer.get_finances(ORGANIZER))
+    # t1 after its promo code + t2. Neither the unpaid seat, the simulated
+    # ticket, nor the other organizer's sale.
+    assert finances["total_revenue"] == 19000
+    assert finances["commission"] == 1520
+    assert finances["available_balance"] == 17480
+
+
+def test_custom_commission_is_applied(db, monkeypatch):
+    run(_paid_sales(db))
+    monkeypatch.setattr(organizer, "ALLOW_SIMULATED_PAYMENTS", False)
+    finances = run(organizer.get_finances({**ORGANIZER, "custom_commission": 5}))
+    assert finances["commission"] == 950
+
+
+def test_a_withdrawal_cannot_exceed_the_balance_nor_be_asked_twice(db, monkeypatch):
+    run(_paid_sales(db))
+    monkeypatch.setattr(organizer, "ALLOW_SIMULATED_PAYMENTS", False)
+    ask = lambda amount: organizer.request_withdrawal(  # noqa: E731
+        organizer.WithdrawalRequest(amount=amount, payment_method="waafi", account_info="77000000"), ORGANIZER)
+    refused(ask(500), 400)
+    refused(ask(17481), 400)
+    run(ask(17480))
+    refused(ask(1000), 400)
+    # The request lands where the administrator looks for it.
+    assert run(admin.get_payouts(admin={"id": "admin1"}, status=None))[0]["amount"] == 17480
+
+
+def test_guest_list_stays_within_the_organizers_events(db):
+    run(_paid_sales(db))
+    everyone = run(organizer.get_participants(event_id=None, search=None, user=ORGANIZER))
+    assert {person["ticket_id"] for person in everyone["participants"]} == {"t1", "t2", "t4"}
+    assert run(organizer.get_participants(event_id="e2", search=None, user=ORGANIZER))["total"] == 0
+    exported = run(organizer.export_participants(event_id=None, user=ORGANIZER)).body.decode()
+    assert "'=HYPERLINK(1)" in exported
+
+
+def test_admin_scan_follows_the_gate_rules(db):
+    run(_ticket(db))
+    ticket_id = run(db.tickets.find_one({}))["id"]
+    assert run(admin.admin_scan_ticket(ticket_id=ticket_id, admin={}))["ticket"]["id"] == ticket_id
+    refused(admin.admin_scan_ticket(ticket_id=ticket_id, admin={}), 409)
+    refused(admin.admin_scan_ticket(ticket_id="nope", admin={}), 404)
+
+
+def test_expired_promo_code_is_refused(db):
+    run(db.promo_codes.insert_one({"code": "OLD", "uses": 0, "max_uses": 10, "discount_type": "percentage",
+                                   "discount_value": 50, "valid_until": "2026-01-01"}))
+    refused(cart.apply_promo_code(promo_code="old", user=USER), 400)
+
+
+def test_admin_sees_the_ferry_schedule_customers_can_book(db):
+    schedule = run(admin.get_ferry_schedule(admin={}))["schedule"]
+    assert schedule == transport._get_default_ferry_schedule()
+    settings = run(admin.get_transport_settings(admin={}))
+    assert settings["ferry"]["passenger_price"] == transport.FERRY_PASSENGER_PRICE
+
+
+def test_categories_accept_the_old_plain_names(db):
+    run(db.settings.insert_one({"type": "platform", "categories": ["Cinéma"]}))
+    run(admin.add_category(name="Théâtre", color="#112233", admin={}))
+    refused(admin.add_category(name="theatre", color="#112233", admin={}), 400)
+    assert [item["id"] for item in run(admin.get_platform_settings(admin={}))["categories"]] == ["cinema", "theatre"]
+    run(admin.delete_category(category_id="cinema", admin={}))
+    assert [item["id"] for item in run(admin.get_platform_settings(admin={}))["categories"]] == ["theatre"]
+
+
+def test_ticket_scanner_may_open_the_camera():
+    """The staff scan page is served with these headers; `camera=()` blocks it."""
+    import main
+    from fastapi.testclient import TestClient
+
+    policy = TestClient(main.app).get("/api/health").headers["Permissions-Policy"]
+    assert "camera=(self)" in policy
+    nginx = os.path.join(os.path.dirname(BACKEND_DIR), "deploy", "digitalocean", "nginx.conf")
+    with open(nginx, encoding="utf-8") as handle:
+        assert "camera=()" not in handle.read()
