@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 
-from config import db, FRONTEND_URL, WAAFIPAY_PAYMENT_METHOD_ID
+from config import ALLOW_SIMULATED_PAYMENTS, db, FRONTEND_URL, WAAFIPAY_PAYMENT_METHOD_ID
 from services import get_current_user, waafipay
 from services.payments import resolve_waafi_payment
 
@@ -39,7 +39,9 @@ async def payments_config():
             # "wallet" = direct debit (customer enters Waafi number),
             # "redirect" = Hosted Payment Page.
             "flow": "wallet" if waafipay.is_api_configured() else ("redirect" if waafipay.is_configured() else None),
-        }
+        },
+        # Development only: lets the UI say plainly that no money moves.
+        "simulated": ALLOW_SIMULATED_PAYMENTS and not waafipay.is_available(),
     }
 
 
@@ -66,6 +68,15 @@ async def waafi_verify(
         raise HTTPException(status_code=404, detail="Paiement introuvable")
     resolved = await resolve_waafi_payment(reference_id, outcome="success")
     return _public_payment(resolved or payment)
+
+
+@router.get("/payments")
+async def list_my_payments(user: dict = Depends(get_current_user)):
+    """The customer's own payments, most recent first."""
+    payments = await db.payments.find(
+        {"user_id": user["id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(50)
+    return [_public_payment(payment) for payment in payments]
 
 
 @router.get("/payments/{reference_id}")

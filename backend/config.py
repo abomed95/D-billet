@@ -205,6 +205,7 @@ WAAFIPAY_HPP_PAYMENT_METHOD = os.environ.get(
 # Transport constants
 FERRY_PRICE = 700
 TRAIN_PRICE = 500
+FERRY_PASSENGER_PRICE = 1100
 
 # Day name to weekday number mapping
 DAY_TO_WEEKDAY = {
