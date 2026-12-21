@@ -137,10 +137,10 @@ const OrganizerPromoCodes = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl text-white">Codes Promo</h1>
-          <p className="text-gray-400">Créez des codes pour vos affiliés et influenceurs</p>
+          <h1 className="font-display font-bold text-2xl text-foreground">Codes Promo</h1>
+          <p className="text-muted-foreground">Créez des codes pour vos affiliés et influenceurs</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-green-500 hover:bg-green-600 text-black gap-2">
+        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-white gap-2">
           <Plus size={20} />
           Créer
         </Button>
@@ -150,8 +150,8 @@ const OrganizerPromoCodes = () => {
       <div className="space-y-4">
         {promoCodes.length === 0 ? (
           <div className="panel p-12 rounded-xl text-center">
-            <Tag className="mx-auto text-gray-500 mb-4" size={48} />
-            <p className="text-gray-400">Aucun code promo. Créez-en un pour vos influenceurs!</p>
+            <Tag className="mx-auto text-muted-foreground mb-4" size={48} />
+            <p className="text-muted-foreground">Aucun code promo. Créez-en un pour vos influenceurs!</p>
           </div>
         ) : (
           promoCodes.map(promo => (
@@ -159,36 +159,36 @@ const OrganizerPromoCodes = () => {
               <div className="flex items-center gap-4">
                 <button
                   onClick={() => copyCode(promo.code)}
-                  className="flex items-center gap-2 px-4 py-2 bg-green-500/20 rounded-lg hover:bg-green-500/30 transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 bg-accent rounded-lg hover:bg-accent transition-colors"
                 >
-                  <span className="font-mono font-bold text-green-400 text-lg">{promo.code}</span>
+                  <span className="font-mono font-bold text-success text-lg">{promo.code}</span>
                   {copiedCode === promo.code ? (
-                    <Check size={16} className="text-green-400" />
+                    <Check size={16} className="text-success" />
                   ) : (
-                    <Copy size={16} className="text-green-400" />
+                    <Copy size={16} className="text-success" />
                   )}
                 </button>
                 <div>
-                  <p className="text-white">
+                  <p className="text-foreground">
                     {promo.discount_type === 'percentage' 
                       ? `-${promo.discount_value}%` 
                       : `-${formatPrice(promo.discount_value)}`}
                   </p>
-                  <p className="text-gray-500 text-sm">
+                  <p className="text-muted-foreground text-sm">
                     {promo.uses} / {promo.max_uses} utilisations
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-4">
                 <div className="text-right">
-                  <p className="text-gray-400 text-sm">Ventes générées</p>
-                  <p className="font-mono font-bold text-white">{formatPrice(promo.total_sales || 0)}</p>
+                  <p className="text-muted-foreground text-sm">Ventes générées</p>
+                  <p className="font-mono font-bold text-foreground">{formatPrice(promo.total_sales || 0)}</p>
                 </div>
-                <Button
+                <Button aria-label="Supprimer"
                   variant="ghost"
                   size="icon"
                   onClick={() => handleDelete(promo.id)}
-                  className="text-red-400 hover:text-red-300"
+                  className="text-destructive hover:text-destructive"
                 >
                   <Trash2 size={18} />
                 </Button>
@@ -202,7 +202,7 @@ const OrganizerPromoCodes = () => {
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-unbounded">Créer un code promo</DialogTitle>
+            <DialogTitle className="font-display">Créer un code promo</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-4 mt-4">
@@ -288,7 +288,7 @@ const OrganizerPromoCodes = () => {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={saving} className="bg-green-500 hover:bg-green-600 text-black">
+              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
                 {saving ? <Loader2 className="animate-spin" size={20} /> : 'Créer'}
               </Button>
             </div>

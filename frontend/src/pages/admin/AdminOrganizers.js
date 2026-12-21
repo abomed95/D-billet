@@ -115,10 +115,10 @@ const AdminOrganizers = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl text-white">Organisateurs</h1>
-          <p className="text-gray-400">Gérez les comptes organisateurs</p>
+          <h1 className="font-display font-bold text-2xl text-foreground">Organisateurs</h1>
+          <p className="text-muted-foreground">Gérez les comptes organisateurs</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-green-500 hover:bg-green-600 text-black gap-2">
+        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-white gap-2">
           <Plus size={20} />
           Ajouter
         </Button>
@@ -128,20 +128,20 @@ const AdminOrganizers = () => {
       <div className="space-y-4">
         {organizers.length === 0 ? (
           <div className="panel p-12 rounded-xl text-center">
-            <Users className="mx-auto text-gray-500 mb-4" size={48} />
-            <p className="text-gray-400">Aucun organisateur. Créez le premier!</p>
+            <Users className="mx-auto text-muted-foreground mb-4" size={48} />
+            <p className="text-muted-foreground">Aucun organisateur. Créez le premier!</p>
           </div>
         ) : (
           organizers.map(org => (
             <div key={org.id} className="panel p-5 rounded-xl flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-xl bg-purple-500/20 flex items-center justify-center">
-                  <Building className="text-purple-400" size={28} />
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="shrink-0 w-14 h-14 rounded-xl bg-accent flex items-center justify-center">
+                  <Building className="text-primary" size={28} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-white">{org.full_name}</h3>
-                  <p className="text-purple-400 text-sm">{org.company_name}</p>
-                  <div className="flex items-center gap-4 mt-1 text-gray-500 text-sm">
+                  <h3 className="font-semibold text-foreground">{org.full_name}</h3>
+                  <p className="text-primary text-sm">{org.company_name}</p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-muted-foreground text-sm break-all">
                     <span className="flex items-center gap-1">
                       <Mail size={12} />
                       {org.email}
@@ -156,8 +156,9 @@ const AdminOrganizers = () => {
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label={`Supprimer ${org.full_name}`}
                 onClick={() => setDeleteConfirm(org)}
-                className="text-red-400 hover:text-red-300"
+                className="text-destructive hover:text-destructive"
               >
                 <Trash2 size={18} />
               </Button>
@@ -170,7 +171,7 @@ const AdminOrganizers = () => {
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-unbounded">Créer un organisateur</DialogTitle>
+            <DialogTitle className="font-display">Créer un organisateur</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-4 mt-4">
@@ -230,13 +231,13 @@ const AdminOrganizers = () => {
                   Générer
                 </Button>
               </div>
-              <p className="text-xs text-gray-500 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 L'organisateur pourra changer ce mot de passe
               </p>
             </div>
 
-            <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-3 mt-4">
-              <p className="text-yellow-400 text-sm">
+            <div className="bg-warning/10 border border-warning/30 rounded-lg p-3 mt-4">
+              <p className="text-warning text-sm">
                 Les identifiants seront communiqués à l'organisateur. 
                 Notez le mot de passe car il ne sera plus visible.
               </p>
@@ -246,7 +247,7 @@ const AdminOrganizers = () => {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={saving} className="bg-green-500 hover:bg-green-600 text-black">
+              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
                 {saving ? <Loader2 className="animate-spin" size={20} /> : 'Créer'}
               </Button>
             </div>
@@ -268,7 +269,7 @@ const AdminOrganizers = () => {
             <AlertDialogCancel>Annuler</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => handleDelete(deleteConfirm?.id)}
-              className="bg-red-500 text-white hover:bg-red-600"
+              className="bg-destructive text-white hover:bg-destructive/90"
             >
               Supprimer
             </AlertDialogAction>

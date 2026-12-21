@@ -4,6 +4,8 @@ import {
   Train, Ship, Clock, DollarSign, MapPin, Save, Loader2, 
   Plus, Trash2, Edit2, X, Check, Calendar, Shield, User, Eye, EyeOff, Copy, RefreshCw
 } from 'lucide-react';
+import FerryCrossings from '../../components/admin/FerryCrossings';
+import FarePanel from '../../components/admin/FarePanel';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -65,16 +67,8 @@ const AdminTransport = () => {
   const [copiedField, setCopiedField] = useState(null);
   
   // Modal states
-  const [routeModal, setRouteModal] = useState({ open: false, type: null, mode: 'add', index: null });
-  const [deleteModal, setDeleteModal] = useState({ open: false, type: null, index: null, route: null });
   
   // Form state
-  const [routeForm, setRouteForm] = useState({
-    from_station: '',
-    to_station: '',
-    price: '',
-    duration: ''
-  });
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -141,7 +135,7 @@ const AdminTransport = () => {
 
   const handleToggleStaffActive = async (staffId, currentActive) => {
     try {
-      await axios.put(`${API}/admin/transport/staff/${staffId}?active=${!currentActive}`, {}, {
+      await axios.put(`${API}/admin/transport/staff/${staffId}`, { active: !currentActive }, {
         headers: getAuthHeaders()
       });
       toast.success(currentActive ? 'Compte désactivé' : 'Compte activé');
@@ -182,13 +176,17 @@ const AdminTransport = () => {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const handleScheduleChange = (dayIndex, field, value) => {
-    setFerrySchedule(prev => {
-      const updated = [...prev];
-      updated[dayIndex] = { ...updated[dayIndex], [field]: value };
-      return updated;
+  const setDay = (dayIndex, changes) =>
+    setFerrySchedule((prev) => prev.map((day, index) => (index === dayIndex ? { ...day, ...changes } : day)));
+
+  /** A day with one crossing keeps its fields on the day itself, several go in `routes`. */
+  const setCrossings = (dayIndex, crossings) =>
+    setDay(dayIndex, {
+      destination: crossings.map((crossing) => crossing.destination).join('/'),
+      departure_time: crossings[0].departure_time,
+      return_time: crossings[0].return_time,
+      routes: crossings.length > 1 ? crossings : [],
     });
-  };
 
   const saveFerrySchedule = async () => {
     setSavingSchedule(true);
@@ -256,75 +254,6 @@ const AdminTransport = () => {
     }
   };
 
-  const openAddRouteModal = (type) => {
-    setRouteForm({ from_station: '', to_station: '', price: '', duration: '' });
-    setRouteModal({ open: true, type, mode: 'add', index: null });
-  };
-
-  const openEditRouteModal = (type, index, route) => {
-    setRouteForm({
-      from_station: route.from,
-      to_station: route.to,
-      price: route.price.toString(),
-      duration: route.duration
-    });
-    setRouteModal({ open: true, type, mode: 'edit', index });
-  };
-
-  const handleSaveRoute = async () => {
-    if (!routeForm.from_station || !routeForm.to_station || !routeForm.price || !routeForm.duration) {
-      toast.error('Veuillez remplir tous les champs');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const endpoint = routeModal.type === 'train' 
-        ? '/admin/transport/train/routes' 
-        : '/admin/transport/ferry/routes';
-      
-      const data = {
-        from_station: routeForm.from_station,
-        to_station: routeForm.to_station,
-        price: parseInt(routeForm.price),
-        duration: routeForm.duration
-      };
-
-      if (routeModal.mode === 'add') {
-        await axios.post(`${API}${endpoint}`, data, { headers: getAuthHeaders() });
-        toast.success('Trajet ajouté!');
-      } else {
-        await axios.put(`${API}${endpoint}/${routeModal.index}`, data, { headers: getAuthHeaders() });
-        toast.success('Trajet modifié!');
-      }
-      
-      setRouteModal({ open: false, type: null, mode: 'add', index: null });
-      fetchSettings();
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Erreur');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteRoute = async () => {
-    setSaving(true);
-    try {
-      const endpoint = deleteModal.type === 'train' 
-        ? '/admin/transport/train/routes' 
-        : '/admin/transport/ferry/routes';
-      
-      await axios.delete(`${API}${endpoint}/${deleteModal.index}`, { headers: getAuthHeaders() });
-      toast.success('Trajet supprimé!');
-      setDeleteModal({ open: false, type: null, index: null, route: null });
-      fetchSettings();
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Erreur');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const formatPrice = (price) => {
     return new Intl.NumberFormat('fr-DJ').format(price) + ' DJF';
   };
@@ -344,24 +273,24 @@ const AdminTransport = () => {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
-          Gestion Transport
+        <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
+          Train et ferry
         </h1>
-        <p className="text-gray-400">Paramètres exclusifs Train & Ferry (géré par l'admin)</p>
+        <p className="text-muted-foreground">Service, horaires et tarifs proposés aux voyageurs</p>
       </div>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="panel">
-          <TabsTrigger value="train" className="data-[state=active]:bg-yellow-500 data-[state=active]:text-black gap-2">
+          <TabsTrigger value="train" className="data-[state=active]:bg-primary data-[state=active]:text-white gap-2">
             <Train size={18} />
             Train
           </TabsTrigger>
-          <TabsTrigger value="ferry" className="data-[state=active]:bg-blue-500 data-[state=active]:text-black gap-2">
+          <TabsTrigger value="ferry" className="data-[state=active]:bg-primary data-[state=active]:text-white gap-2">
             <Ship size={18} />
             Ferry
           </TabsTrigger>
-          <TabsTrigger value="staff" className="data-[state=active]:bg-orange-500 data-[state=active]:text-black gap-2">
+          <TabsTrigger value="staff" className="data-[state=active]:bg-primary data-[state=active]:text-white gap-2">
             <Shield size={18} />
             Staff Transport
           </TabsTrigger>
@@ -370,22 +299,23 @@ const AdminTransport = () => {
         {/* Train Settings */}
         <TabsContent value="train" className="space-y-6 mt-6">
           {/* Status Card */}
-          <div className={`panel p-6 rounded-xl border-2 ${settings.train.active ? 'border-green-500/30' : 'border-red-500/30'}`}>
+          <div className={`panel p-6 rounded-xl border-2 ${settings.train.active ? 'border-primary/30' : 'border-destructive/30'}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
-                <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${settings.train.active ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
-                  <Train className={settings.train.active ? 'text-green-400' : 'text-red-400'} size={28} />
+                <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${settings.train.active ? 'bg-accent' : 'bg-destructive/10'}`}>
+                  <Train className={settings.train.active ? 'text-success' : 'text-destructive'} size={28} />
                 </div>
                 <div>
-                  <h3 className="text-white font-semibold text-lg">Service Train</h3>
-                  <p className="text-gray-400 text-sm">Djibouti ↔ Éthiopie</p>
+                  <h3 className="text-foreground font-semibold text-lg">Service Train</h3>
+                  <p className="text-muted-foreground text-sm">Djibouti ↔ Ali Sabieh</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`font-medium ${settings.train.active ? 'text-green-400' : 'text-red-400'}`}>
+                <span className={`font-medium ${settings.train.active ? 'text-success' : 'text-destructive'}`}>
                   {settings.train.active ? 'Actif' : 'Suspendu'}
                 </span>
                 <Switch
+ aria-label="Service train"
                   checked={settings.train.active}
                   onCheckedChange={(checked) => saveTrainSettings({ active: checked })}
                 />
@@ -395,128 +325,67 @@ const AdminTransport = () => {
 
           {/* Train Schedule Info */}
           <div className="panel p-6 rounded-xl">
-            <h3 className="font-semibold text-lg text-white mb-4 flex items-center gap-2">
-              <Clock className="text-yellow-400" size={20} />
+            <h3 className="font-semibold text-lg text-foreground mb-4 flex items-center gap-2">
+              <Clock className="text-warning" size={20} />
               Horaires & Planning
             </h3>
             
             <div className="grid md:grid-cols-2 gap-6">
               <div>
-                <Label>Heure de départ</Label>
+                <Label htmlFor="train_departure">Heure de départ</Label>
                 <div className="flex gap-2 mt-2">
                   <Input
                     type="time"
                     defaultValue={settings.train.departure_time}
-                    className="bg-white/5 border-white/10"
+                    className="bg-muted border-border"
                     id="train_departure"
                   />
-                  <Button 
+                  <Button aria-label="Enregistrer" 
                     onClick={() => {
                       const val = document.getElementById('train_departure').value;
                       saveTrainSettings({ departure_time: val });
                     }}
                     disabled={saving}
-                    className="bg-yellow-500 hover:bg-yellow-600 text-black"
+                    className="bg-primary hover:bg-primary/90 text-white"
                   >
                     {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   </Button>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-white/5">
-                <p className="text-gray-400 text-sm mb-2">Règles de circulation</p>
-                <ul className="text-white text-sm space-y-1">
-                  <li>• <span className="text-yellow-400">Jours pairs:</span> Départ de Nagad</li>
-                  <li>• <span className="text-yellow-400">Jours impairs:</span> Départ d'Ali-Sabieh</li>
-                  <li>• <span className="text-red-400">1er du mois:</span> Jour férié</li>
+              <div className="p-4 rounded-xl bg-muted">
+                <p className="text-muted-foreground text-sm mb-2">Règles de circulation</p>
+                <ul className="text-foreground text-sm space-y-1">
+                  <li>• <span className="font-semibold text-foreground">Jours impairs :</span> Djibouti → Ali Sabieh</li>
+                  <li>• <span className="font-semibold text-foreground">Jours pairs :</span> Ali Sabieh → Djibouti</li>
                 </ul>
               </div>
             </div>
           </div>
 
-          {/* Train Routes */}
-          <div className="panel p-6 rounded-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-lg text-white flex items-center gap-2">
-                <MapPin className="text-yellow-400" size={20} />
-                Tarifs par Trajet
-              </h3>
-              <Button 
-                onClick={() => openAddRouteModal('train')}
-                className="bg-yellow-500 hover:bg-yellow-600 text-black gap-2"
-              >
-                <Plus size={18} />
-                Ajouter Trajet
-              </Button>
-            </div>
-            
-            <div className="space-y-3">
-              {settings.train.routes?.map((route, index) => (
-                <div 
-                  key={index} 
-                  className="flex items-center justify-between p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors group"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-yellow-500/20 flex items-center justify-center">
-                      <Train className="text-yellow-400" size={18} />
-                    </div>
-                    <div>
-                      <p className="text-white font-medium">{route.from} → {route.to}</p>
-                      <p className="text-gray-500 text-sm">{route.duration}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <p className="font-mono font-bold text-green-400 text-lg">{formatPrice(route.price)}</p>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openEditRouteModal('train', index, route)}
-                        className="h-8 w-8 p-0 text-cyan-400 hover:text-cyan-300"
-                      >
-                        <Edit2 size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteModal({ open: true, type: 'train', index, route })}
-                        className="h-8 w-8 p-0 text-red-400 hover:text-red-300"
-                      >
-                        <Trash2 size={16} />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {(!settings.train.routes || settings.train.routes.length === 0) && (
-                <div className="text-center py-8 text-gray-500">
-                  Aucun trajet configuré. Cliquez sur "Ajouter Trajet" pour commencer.
-                </div>
-              )}
-            </div>
-          </div>
+          <FarePanel service="train" price={settings.train.price} onSaved={fetchSettings} />
         </TabsContent>
 
         {/* Ferry Settings */}
         <TabsContent value="ferry" className="space-y-6 mt-6">
           {/* Status Card */}
-          <div className={`panel p-6 rounded-xl border-2 ${settings.ferry.active ? 'border-green-500/30' : 'border-red-500/30'}`}>
+          <div className={`panel p-6 rounded-xl border-2 ${settings.ferry.active ? 'border-primary/30' : 'border-destructive/30'}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
-                <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${settings.ferry.active ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
-                  <Ship className={settings.ferry.active ? 'text-green-400' : 'text-red-400'} size={28} />
+                <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${settings.ferry.active ? 'bg-accent' : 'bg-destructive/10'}`}>
+                  <Ship className={settings.ferry.active ? 'text-success' : 'text-destructive'} size={28} />
                 </div>
                 <div>
-                  <h3 className="text-white font-semibold text-lg">Service Ferry</h3>
-                  <p className="text-gray-400 text-sm">Djibouti ↔ Tadjoura / Obock</p>
+                  <h3 className="text-foreground font-semibold text-lg">Service Ferry</h3>
+                  <p className="text-muted-foreground text-sm">Djibouti ↔ Tadjoura / Obock</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`font-medium ${settings.ferry.active ? 'text-green-400' : 'text-red-400'}`}>
+                <span className={`font-medium ${settings.ferry.active ? 'text-success' : 'text-destructive'}`}>
                   {settings.ferry.active ? 'Actif' : 'Suspendu'}
                 </span>
                 <Switch
+ aria-label="Service ferry"
                   checked={settings.ferry.active}
                   onCheckedChange={(checked) => saveFerrySettings({ active: checked })}
                 />
@@ -524,71 +393,17 @@ const AdminTransport = () => {
             </div>
           </div>
 
-          {/* Ferry Schedule */}
-          <div className="panel p-6 rounded-xl">
-            <h3 className="font-semibold text-lg text-white mb-4 flex items-center gap-2">
-              <Clock className="text-blue-400" size={20} />
-              Horaires
-            </h3>
-            
-            <div className="grid md:grid-cols-2 gap-6">
-              <div>
-                <Label>Heure de départ (Aller)</Label>
-                <div className="flex gap-2 mt-2">
-                  <Input
-                    type="time"
-                    defaultValue={settings.ferry.departure_time}
-                    className="bg-white/5 border-white/10"
-                    id="ferry_departure"
-                  />
-                  <Button 
-                    onClick={() => {
-                      const val = document.getElementById('ferry_departure').value;
-                      saveFerrySettings({ departure_time: val });
-                    }}
-                    disabled={saving}
-                    className="bg-blue-500 hover:bg-blue-600 text-black"
-                  >
-                    {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-                  </Button>
-                </div>
-              </div>
-
-              <div>
-                <Label>Heure de retour</Label>
-                <div className="flex gap-2 mt-2">
-                  <Input
-                    type="time"
-                    defaultValue={settings.ferry.return_time}
-                    className="bg-white/5 border-white/10"
-                    id="ferry_return"
-                  />
-                  <Button 
-                    onClick={() => {
-                      const val = document.getElementById('ferry_return').value;
-                      saveFerrySettings({ return_time: val });
-                    }}
-                    disabled={saving}
-                    className="bg-blue-500 hover:bg-blue-600 text-black"
-                  >
-                    {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* Ferry Weekly Schedule - Editable */}
           <div className="panel p-6 rounded-xl">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-lg text-white flex items-center gap-2">
-                <Calendar className="text-blue-400" size={20} />
+              <h3 className="font-semibold text-lg text-foreground flex items-center gap-2">
+                <Calendar className="text-primary" size={20} />
                 Planning Hebdomadaire
               </h3>
               <Button 
                 onClick={saveFerrySchedule}
                 disabled={savingSchedule}
-                className="bg-blue-500 hover:bg-blue-600 text-black gap-2"
+                className="bg-primary hover:bg-primary/90 text-white gap-2"
                 data-testid="save-ferry-schedule-btn"
               >
                 {savingSchedule ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
@@ -603,73 +418,35 @@ const AdminTransport = () => {
                   data-testid={`ferry-day-${day.day}`}
                   className={`p-4 rounded-xl transition-all ${
                     day.active 
-                      ? 'bg-white/5 border border-white/10' 
-                      : 'bg-red-500/10 border border-red-500/30'
+                      ? 'bg-muted border border-border' 
+                      : 'bg-destructive/10 border border-destructive/30'
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center gap-4">
                     {/* Day name + Toggle */}
                     <div className="flex items-center gap-3 min-w-[140px]">
                       <Switch
+ aria-label={`Service du ${day.day_label.toLowerCase()}`}
                         checked={day.active}
-                        onCheckedChange={(checked) => handleScheduleChange(index, 'active', checked)}
+                        onCheckedChange={(checked) => setDay(index, { active: checked, ...(checked && !day.destination ? { destination: 'Tadjoura', departure_time: '08:00', return_time: '12:00' } : {}) })}
                         data-testid={`ferry-toggle-${day.day}`}
                       />
-                      <span className={`font-medium ${day.active ? 'text-white' : 'text-red-400'}`}>
+                      <span className={`font-medium ${day.active ? 'text-foreground' : 'text-destructive'}`}>
                         {day.day_label}
                       </span>
                     </div>
                     
                     {day.active ? (
-                      <div className="flex flex-wrap items-center gap-4 flex-1">
-                        {/* Destination */}
-                        <div className="flex items-center gap-2">
-                          <Label className="text-gray-400 text-sm whitespace-nowrap">Destination:</Label>
-                          <select
-                            value={day.destination || ''}
-                            onChange={(e) => handleScheduleChange(index, 'destination', e.target.value)}
-                            className="bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            data-testid={`ferry-destination-${day.day}`}
-                          >
-                            <option value="">Sélectionner</option>
-                            <option value="Tadjoura">Tadjoura</option>
-                            <option value="Obock">Obock</option>
-                          </select>
-                        </div>
-                        
-                        {/* Departure Time */}
-                        <div className="flex items-center gap-2">
-                          <Label className="text-gray-400 text-sm whitespace-nowrap">Départ:</Label>
-                          <Input
-                            type="time"
-                            value={day.departure_time || '08:00'}
-                            onChange={(e) => handleScheduleChange(index, 'departure_time', e.target.value)}
-                            className="bg-white/10 border-white/20 w-32 text-sm"
-                            data-testid={`ferry-departure-${day.day}`}
-                          />
-                        </div>
-                        
-                        {/* Return Time */}
-                        <div className="flex items-center gap-2">
-                          <Label className="text-gray-400 text-sm whitespace-nowrap">Retour:</Label>
-                          <Input
-                            type="time"
-                            value={day.return_time || '12:00'}
-                            onChange={(e) => handleScheduleChange(index, 'return_time', e.target.value)}
-                            className="bg-white/10 border-white/20 w-32 text-sm"
-                            data-testid={`ferry-return-${day.day}`}
-                          />
-                        </div>
-                      </div>
+                      <FerryCrossings day={day} onChange={(crossings) => setCrossings(index, crossings)} />
                     ) : (
-                      <span className="text-red-400 text-sm italic">Service fermé ce jour</span>
+                      <span className="text-destructive text-sm italic">Service fermé ce jour</span>
                     )}
                   </div>
                 </div>
               ))}
               
               {ferrySchedule.length === 0 && (
-                <div className="text-center py-8 text-gray-500">
+                <div className="text-center py-8 text-muted-foreground">
                   <Loader2 className="animate-spin mx-auto mb-2" size={24} />
                   Chargement du planning...
                 </div>
@@ -677,75 +454,14 @@ const AdminTransport = () => {
             </div>
             
             {/* Legend */}
-            <div className="mt-4 pt-4 border-t border-white/10">
-              <p className="text-gray-500 text-xs">
-                💡 Activez/désactivez chaque jour, choisissez la destination et définissez les heures de départ et de retour.
+            <div className="mt-4 pt-4 border-t border-border">
+              <p className="text-muted-foreground text-xs">
+                Le planning enregistré est celui que voient et réservent les voyageurs.
               </p>
             </div>
           </div>
 
-          {/* Ferry Routes */}
-          <div className="panel p-6 rounded-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-lg text-white flex items-center gap-2">
-                <MapPin className="text-blue-400" size={20} />
-                Tarifs par Trajet
-              </h3>
-              <Button 
-                onClick={() => openAddRouteModal('ferry')}
-                className="bg-blue-500 hover:bg-blue-600 text-black gap-2"
-              >
-                <Plus size={18} />
-                Ajouter Trajet
-              </Button>
-            </div>
-            
-            <div className="space-y-3">
-              {settings.ferry.routes?.map((route, index) => (
-                <div 
-                  key={index} 
-                  className="flex items-center justify-between p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors group"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                      <Ship className="text-blue-400" size={18} />
-                    </div>
-                    <div>
-                      <p className="text-white font-medium">{route.from} → {route.to}</p>
-                      <p className="text-gray-500 text-sm">{route.duration}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <p className="font-mono font-bold text-green-400 text-lg">{formatPrice(route.price)}</p>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openEditRouteModal('ferry', index, route)}
-                        className="h-8 w-8 p-0 text-cyan-400 hover:text-cyan-300"
-                      >
-                        <Edit2 size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteModal({ open: true, type: 'ferry', index, route })}
-                        className="h-8 w-8 p-0 text-red-400 hover:text-red-300"
-                      >
-                        <Trash2 size={16} />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {(!settings.ferry.routes || settings.ferry.routes.length === 0) && (
-                <div className="text-center py-8 text-gray-500">
-                  Aucun trajet configuré. Cliquez sur "Ajouter Trajet" pour commencer.
-                </div>
-              )}
-            </div>
-          </div>
+          <FarePanel service="ferry" price={settings.ferry.passenger_price} onSaved={fetchSettings} />
         </TabsContent>
 
         {/* Staff Transport Tab */}
@@ -753,15 +469,15 @@ const AdminTransport = () => {
           {/* Header */}
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-semibold text-white flex items-center gap-2">
-                <Shield className="text-orange-400" size={24} />
+              <h2 className="text-xl font-semibold text-foreground flex items-center gap-2">
+                <Shield className="text-warning" size={24} />
                 Staff Contrôle d'Accès Transport
               </h2>
-              <p className="text-gray-400 text-sm">Agents de sécurité pour le train et ferry</p>
+              <p className="text-muted-foreground text-sm">Agents de sécurité pour le train et ferry</p>
             </div>
             <Button
               onClick={() => setStaffModal({ open: true, mode: 'add' })}
-              className="bg-orange-500 hover:bg-orange-600 text-black gap-2"
+              className="bg-primary hover:bg-primary/90 text-white gap-2"
             >
               <Plus size={18} />
               Créer un compte
@@ -771,56 +487,56 @@ const AdminTransport = () => {
           {/* Stats */}
           <div className="grid grid-cols-3 gap-4">
             <div className="panel p-4 rounded-xl text-center">
-              <p className="text-3xl font-bold text-white">{transportStaff.length}</p>
-              <p className="text-gray-400 text-sm">Total Agents</p>
+              <p className="text-3xl font-bold text-foreground">{transportStaff.length}</p>
+              <p className="text-muted-foreground text-sm">Total Agents</p>
             </div>
             <div className="panel p-4 rounded-xl text-center">
-              <p className="text-3xl font-bold text-green-400">{transportStaff.filter(s => s.active).length}</p>
-              <p className="text-gray-400 text-sm">Actifs</p>
+              <p className="text-3xl font-bold text-success">{transportStaff.filter(s => s.active).length}</p>
+              <p className="text-muted-foreground text-sm">Actifs</p>
             </div>
             <div className="panel p-4 rounded-xl text-center">
-              <p className="text-3xl font-bold text-red-400">{transportStaff.filter(s => !s.active).length}</p>
-              <p className="text-gray-400 text-sm">Inactifs</p>
+              <p className="text-3xl font-bold text-destructive">{transportStaff.filter(s => !s.active).length}</p>
+              <p className="text-muted-foreground text-sm">Inactifs</p>
             </div>
           </div>
 
           {/* Staff List */}
           <div className="panel rounded-2xl overflow-hidden">
-            <div className="p-4 border-b border-white/10">
-              <h3 className="font-semibold text-white">Liste des agents</h3>
+            <div className="p-4 border-b border-border">
+              <h3 className="font-semibold text-foreground">Liste des agents</h3>
             </div>
             
             {transportStaff.length === 0 ? (
               <div className="p-12 text-center">
-                <Shield className="text-gray-600 mx-auto mb-4" size={48} />
-                <p className="text-gray-400 mb-4">Aucun agent créé</p>
-                <Button onClick={() => setStaffModal({ open: true, mode: 'add' })} className="bg-orange-500 hover:bg-orange-600 text-black">
+                <Shield className="text-muted-foreground mx-auto mb-4" size={48} />
+                <p className="text-muted-foreground mb-4">Aucun agent créé</p>
+                <Button onClick={() => setStaffModal({ open: true, mode: 'add' })} className="bg-primary hover:bg-primary/90 text-white">
                   Créer le premier agent
                 </Button>
               </div>
             ) : (
-              <div className="divide-y divide-white/10">
+              <div className="divide-y divide-border">
                 {transportStaff.map(staff => (
-                  <div key={staff.id} className="p-4 hover:bg-white/5 transition-colors">
+                  <div key={staff.id} className="p-4 hover:bg-muted transition-colors">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-4">
                         <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
-                          staff.active ? 'bg-green-500/20' : 'bg-red-500/20'
+                          staff.active ? 'bg-accent' : 'bg-destructive/10'
                         }`}>
-                          <Shield className={staff.active ? 'text-green-400' : 'text-red-400'} size={24} />
+                          <Shield className={staff.active ? 'text-success' : 'text-destructive'} size={24} />
                         </div>
                         <div>
-                          <p className="text-white font-semibold">{staff.full_name}</p>
-                          <p className="text-gray-400 text-sm">@{staff.username}</p>
+                          <p className="text-foreground font-semibold">{staff.full_name}</p>
+                          <p className="text-muted-foreground text-sm">@{staff.username}</p>
                         </div>
                       </div>
                       
                       <div className="flex items-center gap-4">
                         {/* Transport Type Badge */}
                         <div className={`px-3 py-1 rounded-full text-sm font-medium ${
-                          staff.transport_type === 'both' ? 'bg-purple-500/20 text-purple-400' :
-                          staff.transport_type === 'train' ? 'bg-yellow-500/20 text-yellow-400' :
-                          'bg-blue-500/20 text-blue-400'
+                          staff.transport_type === 'both' ? 'bg-accent text-primary' :
+                          staff.transport_type === 'train' ? 'bg-warning/10 text-warning' :
+                          'bg-accent text-primary'
                         }`}>
                           {staff.transport_type === 'both' ? 'Train & Ferry' :
                            staff.transport_type === 'train' ? 'Train' : 'Ferry'}
@@ -828,20 +544,21 @@ const AdminTransport = () => {
                         
                         {/* Active Toggle */}
                         <div className="flex items-center gap-2">
-                          <span className={`text-sm ${staff.active ? 'text-green-400' : 'text-red-400'}`}>
+                          <span className={`text-sm ${staff.active ? 'text-success' : 'text-destructive'}`}>
                             {staff.active ? 'Actif' : 'Inactif'}
                           </span>
                           <Switch
+ aria-label={`Compte de ${staff.full_name} actif`}
                             checked={staff.active}
                             onCheckedChange={() => handleToggleStaffActive(staff.id, staff.active)}
                           />
                         </div>
                         
                         {/* Actions */}
-                        <Button variant="ghost" size="sm" onClick={() => handleResetStaffPassword(staff.id)} className="text-cyan-400">
+                        <Button aria-label="Réinitialiser le mot de passe" variant="ghost" size="sm" onClick={() => handleResetStaffPassword(staff.id)} className="text-primary">
                           <RefreshCw size={16} />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setDeleteStaffModal({ open: true, staff })} className="text-red-400">
+                        <Button aria-label="Supprimer" variant="ghost" size="sm" onClick={() => setDeleteStaffModal({ open: true, staff })} className="text-destructive">
                           <Trash2 size={16} />
                         </Button>
                       </div>
@@ -854,119 +571,12 @@ const AdminTransport = () => {
         </TabsContent>
       </Tabs>
 
-      {/* Add/Edit Route Modal */}
-      <Dialog open={routeModal.open} onOpenChange={(open) => !open && setRouteModal({ ...routeModal, open: false })}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-unbounded flex items-center gap-2">
-              {routeModal.type === 'train' ? (
-                <Train className="text-yellow-400" size={24} />
-              ) : (
-                <Ship className="text-blue-400" size={24} />
-              )}
-              {routeModal.mode === 'add' ? 'Ajouter un trajet' : 'Modifier le trajet'}
-            </DialogTitle>
-          </DialogHeader>
-          
-          <div className="space-y-4 mt-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>Départ</Label>
-                <Input
-                  value={routeForm.from_station}
-                  onChange={(e) => setRouteForm({ ...routeForm, from_station: e.target.value })}
-                  placeholder="Ex: Djibouti"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label>Arrivée</Label>
-                <Input
-                  value={routeForm.to_station}
-                  onChange={(e) => setRouteForm({ ...routeForm, to_station: e.target.value })}
-                  placeholder="Ex: Tadjoura"
-                  className="mt-1"
-                />
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>Prix (DJF)</Label>
-                <Input
-                  type="number"
-                  value={routeForm.price}
-                  onChange={(e) => setRouteForm({ ...routeForm, price: e.target.value })}
-                  placeholder="Ex: 700"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label>Durée</Label>
-                <Input
-                  value={routeForm.duration}
-                  onChange={(e) => setRouteForm({ ...routeForm, duration: e.target.value })}
-                  placeholder="Ex: 2h30"
-                  className="mt-1"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 pt-4">
-              <Button variant="outline" onClick={() => setRouteModal({ ...routeModal, open: false })}>
-                Annuler
-              </Button>
-              <Button 
-                onClick={handleSaveRoute}
-                disabled={saving}
-                className={routeModal.type === 'train' 
-                  ? 'bg-yellow-500 hover:bg-yellow-600 text-black' 
-                  : 'bg-blue-500 hover:bg-blue-600 text-black'}
-              >
-                {saving ? <Loader2 className="animate-spin" size={16} /> : (
-                  <>
-                    <Check size={16} className="mr-2" />
-                    {routeModal.mode === 'add' ? 'Ajouter' : 'Enregistrer'}
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirmation */}
-      <AlertDialog open={deleteModal.open} onOpenChange={(open) => !open && setDeleteModal({ ...deleteModal, open: false })}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-red-400 flex items-center gap-2">
-              <Trash2 size={20} />
-              Supprimer le trajet
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Êtes-vous sûr de vouloir supprimer le trajet <strong className="text-white">{deleteModal.route?.from} → {deleteModal.route?.to}</strong> ?
-              <br />Cette action est irréversible.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteRoute}
-              disabled={saving}
-              className="bg-red-500 text-white hover:bg-red-600"
-            >
-              {saving ? <Loader2 className="animate-spin" size={16} /> : 'Supprimer'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       {/* Create Staff Modal */}
       <Dialog open={staffModal.open} onOpenChange={(open) => !open && setStaffModal({ ...staffModal, open: false })}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-unbounded flex items-center gap-2">
-              <Shield className="text-orange-400" size={24} />
+            <DialogTitle className="font-display flex items-center gap-2">
+              <Shield className="text-warning" size={24} />
               Créer un agent transport
             </DialogTitle>
             <DialogDescription>
@@ -1016,7 +626,7 @@ const AdminTransport = () => {
               <Button 
                 onClick={handleCreateStaff}
                 disabled={saving}
-                className="bg-orange-500 hover:bg-orange-600 text-black"
+                className="bg-primary hover:bg-primary/90 text-white"
               >
                 {saving ? <Loader2 className="animate-spin" size={16} /> : 'Créer le compte'}
               </Button>
@@ -1029,7 +639,7 @@ const AdminTransport = () => {
       <Dialog open={credentialsModal.open} onOpenChange={(open) => !open && setCredentialsModal({ ...credentialsModal, open: false })}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-unbounded text-green-400 flex items-center gap-2">
+            <DialogTitle className="font-display text-success flex items-center gap-2">
               <Check size={24} />
               Identifiants du compte
             </DialogTitle>
@@ -1039,42 +649,42 @@ const AdminTransport = () => {
           </DialogHeader>
           
           <div className="space-y-4 mt-4">
-            <div className="p-4 rounded-xl bg-orange-500/10 border border-orange-500/30">
+            <div className="p-4 rounded-xl bg-warning/10 border border-warning/30">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <p className="text-gray-400 text-sm">Identifiant</p>
-                  <p className="text-white font-mono text-lg">{credentialsModal.username}</p>
+                  <p className="text-muted-foreground text-sm">Identifiant</p>
+                  <p className="text-foreground font-mono text-lg">{credentialsModal.username}</p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => copyToClipboard(credentialsModal.username, 'username')}>
-                  {copiedField === 'username' ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
+                <Button aria-label="Copier" variant="ghost" size="sm" onClick={() => copyToClipboard(credentialsModal.username, 'username')}>
+                  {copiedField === 'username' ? <Check size={16} className="text-success" /> : <Copy size={16} />}
                 </Button>
               </div>
               
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-gray-400 text-sm">Mot de passe</p>
-                  <p className="text-white font-mono text-lg">
+                  <p className="text-muted-foreground text-sm">Mot de passe</p>
+                  <p className="text-foreground font-mono text-lg">
                     {showPassword ? credentialsModal.password : '••••••••'}
                   </p>
                 </div>
                 <div className="flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => setShowPassword(!showPassword)}>
+                  <Button aria-label="Afficher le mot de passe" variant="ghost" size="sm" onClick={() => setShowPassword(!showPassword)}>
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => copyToClipboard(credentialsModal.password, 'password')}>
-                    {copiedField === 'password' ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
+                  <Button aria-label="Copier" variant="ghost" size="sm" onClick={() => copyToClipboard(credentialsModal.password, 'password')}>
+                    {copiedField === 'password' ? <Check size={16} className="text-success" /> : <Copy size={16} />}
                   </Button>
                 </div>
               </div>
             </div>
             
-            <p className="text-gray-500 text-sm text-center">
-              Connexion sur <span className="text-orange-400">/staff/login</span>
+            <p className="text-muted-foreground text-sm text-center">
+              Connexion sur <span className="text-warning">/staff/login</span>
             </p>
 
             <Button 
               onClick={() => setCredentialsModal({ open: false, username: '', password: '' })}
-              className="w-full bg-green-500 hover:bg-green-600 text-black"
+              className="w-full bg-primary hover:bg-primary/90 text-white"
             >
               J'ai noté les identifiants
             </Button>
@@ -1086,18 +696,18 @@ const AdminTransport = () => {
       <AlertDialog open={deleteStaffModal.open} onOpenChange={(open) => !open && setDeleteStaffModal({ ...deleteStaffModal, open: false })}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-red-400 flex items-center gap-2">
+            <AlertDialogTitle className="text-destructive flex items-center gap-2">
               <Trash2 size={20} />
               Supprimer l'agent
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Supprimer le compte de <strong className="text-white">{deleteStaffModal.staff?.full_name}</strong>?
+              Supprimer le compte de <strong className="text-foreground">{deleteStaffModal.staff?.full_name}</strong>?
               <br />Cette action est irréversible.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteStaff} className="bg-red-500 text-white hover:bg-red-600">
+            <AlertDialogAction onClick={handleDeleteStaff} className="bg-destructive text-white hover:bg-destructive/90">
               Supprimer
             </AlertDialogAction>
           </AlertDialogFooter>

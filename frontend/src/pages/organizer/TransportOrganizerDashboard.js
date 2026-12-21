@@ -21,6 +21,7 @@ import {
   Copy,
   CheckCircle,
 } from 'lucide-react';
+import { formatDayLong } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -275,7 +276,7 @@ const TransportOrganizerDashboard = () => {
           })),
           getAuthConfig()
         ),
-      'Prix des vehicules mis a jour'
+      'Prix des véhicules mis à jour'
     );
   };
 
@@ -529,9 +530,9 @@ const TransportOrganizerDashboard = () => {
         }));
 
   const tabs = [
-    { id: 'overview', label: 'Apercu', icon: Calendar },
+    { id: 'overview', label: 'Aperçu', icon: Calendar },
     { id: 'settings', label: 'Tarification', icon: Settings },
-    { id: 'bookings', label: 'Reservations', icon: FileText },
+    { id: 'bookings', label: 'Réservations', icon: FileText },
     { id: 'announcements', label: 'Annonces', icon: Megaphone },
     { id: 'agencies', label: 'Agences & Staff', icon: Building2 },
     { id: 'promo', label: 'Codes promo', icon: TicketPercent },
@@ -539,10 +540,10 @@ const TransportOrganizerDashboard = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#050505] flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin w-10 h-10 border-2 border-ferry border-t-transparent rounded-full mx-auto mb-4"></div>
-          <p className="text-gray-400">Chargement du dashboard transport...</p>
+          <p className="text-muted-foreground">Chargement du dashboard transport...</p>
         </div>
       </div>
     );
@@ -550,8 +551,8 @@ const TransportOrganizerDashboard = () => {
 
   if (!dashboardData) {
     return (
-      <div className="min-h-screen bg-[#050505] flex items-center justify-center">
-        <div className="text-center text-gray-400">
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center text-muted-foreground">
           <AlertCircle size={48} className="mx-auto mb-4" />
           <p>Impossible de charger le dashboard transport</p>
           <Button onClick={fetchDashboard} className="mt-4">
@@ -563,30 +564,30 @@ const TransportOrganizerDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] py-8 px-4">
+    <div className="min-h-screen bg-background py-8 px-4">
       <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
-            <h1 className="font-unbounded text-2xl text-white flex items-center gap-3">
+            <h1 className="font-display text-2xl text-foreground flex items-center gap-3">
               {transportType === 'ferry' ? (
                 <Ship className="text-ferry" size={28} />
               ) : (
-                <Train className="text-blue-400" size={28} />
+                <Train className="text-primary" size={28} />
               )}
-              Dashboard {transportType === 'ferry' ? 'Ferry' : 'Train'}
+              Espace {transportType === 'ferry' ? 'ferry' : 'train'}
             </h1>
-            <p className="text-gray-400 mt-1">
+            <p className="text-muted-foreground mt-1">
               Bienvenue, {dashboardData.organizer.name}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             {isAdmin && (
-              <div className="flex bg-white/5 rounded-xl p-1">
+              <div className="flex bg-muted rounded-xl p-1">
                 <button
                   onClick={() => setTransportType('ferry')}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    transportType === 'ferry' ? 'bg-ferry text-black' : 'text-gray-400'
+                    transportType === 'ferry' ? 'bg-primary text-white' : 'text-muted-foreground'
                   }`}
                 >
                   Ferry
@@ -594,42 +595,42 @@ const TransportOrganizerDashboard = () => {
                 <button
                   onClick={() => setTransportType('train')}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    transportType === 'train' ? 'bg-blue-400 text-black' : 'text-gray-400'
+                    transportType === 'train' ? 'bg-primary text-white' : 'text-muted-foreground'
                   }`}
                 >
                   Train
                 </button>
               </div>
             )}
-            <Button onClick={fetchDashboard} variant="outline" className="border-white/20 text-white">
+            <Button onClick={fetchDashboard} variant="outline" className="border-border text-foreground">
               <RefreshCw size={16} className="mr-2" /> Actualiser
             </Button>
           </div>
         </div>
 
         {credentialsNotice && (
-          <div className="panel p-4 rounded-xl border border-green-500/30 bg-green-500/10">
+          <div className="panel p-4 rounded-xl border border-primary/30 bg-accent">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div>
-                <p className="text-green-400 font-semibold flex items-center gap-2">
+                <p className="text-success font-semibold flex items-center gap-2">
                   <CheckCircle size={18} /> {credentialsNotice.label}
                 </p>
-                <p className="text-gray-300 text-sm mt-1">
-                  Username: <span className="text-white font-mono">{credentialsNotice.username}</span> | Password:{' '}
-                  <span className="text-white font-mono">{credentialsNotice.password}</span>
+                <p className="text-foreground/80 text-sm mt-1">
+                  Username: <span className="text-foreground font-mono">{credentialsNotice.username}</span> | Password:{' '}
+                  <span className="text-foreground font-mono">{credentialsNotice.password}</span>
                 </p>
               </div>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
-                  className="border-white/20 text-white"
+                  className="border-border text-foreground"
                   onClick={() => copyText(credentialsNotice.username)}
                 >
                   <Copy size={16} className="mr-2" /> Copier username
                 </Button>
                 <Button
                   variant="outline"
-                  className="border-white/20 text-white"
+                  className="border-border text-foreground"
                   onClick={() => copyText(credentialsNotice.password)}
                 >
                   <Copy size={16} className="mr-2" /> Copier password
@@ -642,62 +643,62 @@ const TransportOrganizerDashboard = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
           <div className="panel p-5 rounded-xl">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-gray-400 text-sm">Aujourd hui</span>
+              <span className="text-muted-foreground text-sm">Aujourd'hui</span>
               <Users className="text-ferry" size={20} />
             </div>
-            <p className="text-3xl font-bold text-white">
+            <p className="text-3xl font-bold text-foreground">
               {transportType === 'ferry' ? dashboardData.stats.today.passengers : dashboardData.stats.today}
             </p>
-            <p className="text-gray-500 text-sm">passagers</p>
+            <p className="text-muted-foreground text-sm">passagers</p>
             {transportType === 'ferry' && (
-              <p className="text-ferry text-sm mt-1">+ {dashboardData.stats.today.vehicles} vehicules</p>
+              <p className="text-ferry text-sm mt-1">+ {dashboardData.stats.today.vehicles} véhicules</p>
             )}
           </div>
 
           <div className="panel p-5 rounded-xl">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-gray-400 text-sm">Cette semaine</span>
-              <Calendar className="text-green-400" size={20} />
+              <span className="text-muted-foreground text-sm">Cette semaine</span>
+              <Calendar className="text-success" size={20} />
             </div>
-            <p className="text-3xl font-bold text-white">
+            <p className="text-3xl font-bold text-foreground">
               {transportType === 'ferry'
                 ? dashboardData.stats.this_week.passengers
                 : dashboardData.stats.this_week}
             </p>
-            <p className="text-gray-500 text-sm">passagers</p>
+            <p className="text-muted-foreground text-sm">passagers</p>
           </div>
 
           <div className="panel p-5 rounded-xl">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-gray-400 text-sm">Revenu total</span>
-              <DollarSign className="text-gold" size={20} />
+              <span className="text-muted-foreground text-sm">Revenu total</span>
+              <DollarSign className="text-primary" size={20} />
             </div>
-            <p className="text-3xl font-bold text-gold">{dashboardData.revenue.total.toLocaleString()}</p>
-            <p className="text-gray-500 text-sm">FDJ</p>
+            <p className="text-3xl font-bold text-primary">{dashboardData.revenue.total.toLocaleString('fr-FR')}</p>
+            <p className="text-muted-foreground text-sm">DJF</p>
           </div>
 
           <div className="panel p-5 rounded-xl">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-gray-400 text-sm">Revenu net</span>
-              <TrendingUp className="text-green-400" size={20} />
+              <span className="text-muted-foreground text-sm">Revenu net</span>
+              <TrendingUp className="text-success" size={20} />
             </div>
-            <p className="text-3xl font-bold text-green-400">
-              {dashboardData.revenue.net_revenue.toLocaleString()}
+            <p className="text-3xl font-bold text-success">
+              {dashboardData.revenue.net_revenue.toLocaleString('fr-FR')}
             </p>
-            <p className="text-gray-500 text-sm">
-              FDJ apres {dashboardData.revenue.commission_rate}% commission
+            <p className="text-muted-foreground text-sm">
+              DJF après {dashboardData.revenue.commission_rate}% commission
             </p>
           </div>
 
           <div className="panel p-5 rounded-xl">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-gray-400 text-sm">Codes promo</span>
-              <TicketPercent className="text-cyan-400" size={20} />
+              <span className="text-muted-foreground text-sm">Codes promo</span>
+              <TicketPercent className="text-primary" size={20} />
             </div>
-            <p className="text-3xl font-bold text-cyan-400">
+            <p className="text-3xl font-bold text-primary">
               {dashboardData.operations?.promo_codes?.uses || 0}
             </p>
-            <p className="text-gray-500 text-sm">
+            <p className="text-muted-foreground text-sm">
               {dashboardData.operations?.promo_codes?.active || 0} codes actifs
             </p>
           </div>
@@ -709,7 +710,7 @@ const TransportOrganizerDashboard = () => {
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all whitespace-nowrap ${
-                activeTab === tab.id ? 'bg-ferry text-black' : 'bg-white/5 text-gray-400 hover:bg-white/10'
+                activeTab === tab.id ? 'bg-primary text-white' : 'bg-muted text-muted-foreground hover:bg-muted'
               }`}
             >
               <tab.icon size={18} />
@@ -722,23 +723,22 @@ const TransportOrganizerDashboard = () => {
           {activeTab === 'overview' && (
             <div className="space-y-8">
               <div>
-                <h2 className="text-xl font-semibold text-white mb-4">Voyages a venir</h2>
+                <h2 className="text-xl font-semibold text-foreground mb-4">Voyages à venir</h2>
                 <div className="space-y-3">
                   {dashboardData.upcoming_trips.map((trip) => (
                     <div
                       key={`${trip.date}-${trip.direction || trip.day_name}`}
-                      className="flex items-center justify-between p-4 bg-white/5 rounded-lg"
+                      className="flex items-center justify-between p-4 bg-muted rounded-lg"
                     >
                       <div>
-                        <p className="text-white font-medium">{trip.day_name}</p>
-                        <p className="text-gray-400 text-sm">{trip.date}</p>
-                        {trip.direction && <p className="text-blue-400 text-sm">{trip.direction}</p>}
+                        <p className="text-foreground font-medium">{formatDayLong(trip.date)}</p>
+                        {trip.direction && <p className="text-primary text-sm">{trip.direction}</p>}
                       </div>
                       <div className="text-right">
-                        <p className="text-white font-bold">{trip.passengers_booked}</p>
-                        <p className="text-gray-500 text-sm">passagers</p>
+                        <p className="text-foreground font-bold">{trip.passengers_booked}</p>
+                        <p className="text-muted-foreground text-sm">passagers</p>
                         {trip.vehicles_booked !== undefined && (
-                          <p className="text-ferry text-sm">{trip.vehicles_booked} vehicules</p>
+                          <p className="text-ferry text-sm">{trip.vehicles_booked} véhicules</p>
                         )}
                       </div>
                     </div>
@@ -747,39 +747,39 @@ const TransportOrganizerDashboard = () => {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div className="p-4 bg-white/5 rounded-xl">
-                  <p className="text-gray-400 text-sm mb-1">Annonces actives</p>
-                  <p className="text-2xl font-bold text-white">
+                <div className="p-4 bg-muted rounded-xl">
+                  <p className="text-muted-foreground text-sm mb-1">Annonces actives</p>
+                  <p className="text-2xl font-bold text-foreground">
                     {dashboardData.operations?.announcements?.active || 0}
                   </p>
                 </div>
-                <div className="p-4 bg-white/5 rounded-xl">
-                  <p className="text-gray-400 text-sm mb-1">Agences actives</p>
-                  <p className="text-2xl font-bold text-white">
+                <div className="p-4 bg-muted rounded-xl">
+                  <p className="text-muted-foreground text-sm mb-1">Agences actives</p>
+                  <p className="text-2xl font-bold text-foreground">
                     {dashboardData.operations?.agencies?.active || 0}
                   </p>
                 </div>
-                <div className="p-4 bg-white/5 rounded-xl">
-                  <p className="text-gray-400 text-sm mb-1">Staff actif</p>
-                  <p className="text-2xl font-bold text-white">
+                <div className="p-4 bg-muted rounded-xl">
+                  <p className="text-muted-foreground text-sm mb-1">Staff actif</p>
+                  <p className="text-2xl font-bold text-foreground">
                     {dashboardData.operations?.staff?.active || 0}
                   </p>
                 </div>
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold text-white mb-4">Dernieres annonces</h3>
+                <h3 className="text-lg font-semibold text-foreground mb-4">Dernieres annonces</h3>
                 {announcements.length === 0 ? (
-                  <p className="text-gray-400">Aucune annonce publiee pour le moment.</p>
+                  <p className="text-muted-foreground">Aucune annonce publiee pour le moment.</p>
                 ) : (
                   <div className="space-y-3">
                     {announcements.slice(0, 3).map((announcement) => (
-                      <div key={announcement.id} className="p-4 bg-white/5 rounded-xl">
+                      <div key={announcement.id} className="p-4 bg-muted rounded-xl">
                         <div className="flex items-start justify-between gap-4">
                           <div>
-                            <p className="text-white font-semibold">{announcement.title}</p>
-                            <p className="text-gray-400 text-sm mt-1">{announcement.message}</p>
-                            <p className="text-gray-500 text-xs mt-2">
+                            <p className="text-foreground font-semibold">{announcement.title}</p>
+                            <p className="text-muted-foreground text-sm mt-1">{announcement.message}</p>
+                            <p className="text-muted-foreground text-xs mt-2">
                               {announcement.travel_date ? `Date: ${announcement.travel_date}` : 'Annonce generale'}
                               {announcement.destination ? ` • ${announcement.destination}` : ''}
                             </p>
@@ -787,8 +787,8 @@ const TransportOrganizerDashboard = () => {
                           <span
                             className={`px-2 py-1 rounded text-xs ${
                               announcement.active
-                                ? 'bg-green-500/20 text-green-400'
-                                : 'bg-white/10 text-gray-400'
+                                ? 'bg-accent text-success'
+                                : 'bg-muted text-muted-foreground'
                             }`}
                           >
                             {announcement.active ? 'Active' : 'Inactive'}
@@ -805,71 +805,71 @@ const TransportOrganizerDashboard = () => {
           {activeTab === 'settings' && (
             <div className="space-y-8">
               <div>
-                <h2 className="text-xl font-semibold text-white mb-4">Parametres</h2>
+                <h2 className="text-xl font-semibold text-foreground mb-4">Parametres</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {transportType === 'ferry' ? (
                     <>
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Prix passager (FDJ)</Label>
+                        <Label className="text-foreground/80 mb-2 block">Prix passager (DJF)</Label>
                         <Input
                           type="number"
                           value={passengerPrice}
                           onChange={(event) => setPassengerPrice(Number(event.target.value || 0))}
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                         />
                       </div>
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Age gratuit enfant</Label>
+                        <Label className="text-foreground/80 mb-2 block">Age gratuit enfant</Label>
                         <Input
                           type="number"
                           value={childFreeAge}
                           onChange={(event) => setChildFreeAge(Number(event.target.value || 0))}
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                         />
                       </div>
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Capacite max passagers</Label>
+                        <Label className="text-foreground/80 mb-2 block">Capacité max passagers</Label>
                         <Input
                           type="number"
                           value={maxPassengers}
                           onChange={(event) => setMaxPassengers(Number(event.target.value || 0))}
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                         />
                       </div>
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Capacite max vehicules</Label>
+                        <Label className="text-foreground/80 mb-2 block">Capacité max véhicules</Label>
                         <Input
                           type="number"
                           value={maxVehicles}
                           onChange={(event) => setMaxVehicles(Number(event.target.value || 0))}
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                         />
                       </div>
                     </>
                   ) : (
                     <>
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Prix billet (FDJ)</Label>
+                        <Label className="text-foreground/80 mb-2 block">Prix billet (DJF)</Label>
                         <Input
                           type="number"
                           value={trainPrice}
                           onChange={(event) => setTrainPrice(Number(event.target.value || 0))}
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                         />
                       </div>
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Heure de depart</Label>
+                        <Label className="text-foreground/80 mb-2 block">Heure de depart</Label>
                         <Input
                           type="time"
                           value={trainDepartureTime}
                           onChange={(event) => setTrainDepartureTime(event.target.value)}
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                         />
                       </div>
-                      <div className="md:col-span-2 flex items-center justify-between p-4 bg-white/5 rounded-xl">
+                      <div className="md:col-span-2 flex items-center justify-between p-4 bg-muted rounded-xl">
                         <div>
-                          <p className="text-white font-medium">Service actif</p>
-                          <p className="text-gray-500 text-sm">Couper la vente si besoin</p>
+                          <p className="text-foreground font-medium">Service actif</p>
+                          <p className="text-muted-foreground text-sm">Couper la vente si besoin</p>
                         </div>
                         <Switch checked={trainActive} onCheckedChange={setTrainActive} />
                       </div>
@@ -880,7 +880,7 @@ const TransportOrganizerDashboard = () => {
                 <Button
                   onClick={saveSettings}
                   disabled={saving}
-                  className="mt-6 bg-ferry hover:bg-ferry/90 text-black"
+                  className="mt-6 bg-primary text-white"
                 >
                   {saving ? (
                     <RefreshCw size={16} className="mr-2 animate-spin" />
@@ -893,25 +893,25 @@ const TransportOrganizerDashboard = () => {
 
               {transportType === 'ferry' && (
                 <div>
-                  <h3 className="text-lg font-semibold text-white mb-4">Prix des vehicules</h3>
+                  <h3 className="text-lg font-semibold text-foreground mb-4">Prix des véhicules</h3>
                   <div className="space-y-4">
                     {vehiclePrices.map((vehicle, index) => (
                       <div
                         key={vehicle.type}
-                        className="flex items-center justify-between p-4 bg-white/5 rounded-lg"
+                        className="flex items-center justify-between p-4 bg-muted rounded-lg"
                       >
                         <div className="flex items-center gap-3">
                           <Car className="text-ferry" size={20} />
-                          <span className="text-white">{vehicle.name}</span>
+                          <span className="text-foreground">{vehicle.name}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <Input
                             type="number"
                             value={vehicle.price}
                             onChange={(event) => updateVehiclePrice(index, event.target.value)}
-                            className="w-32 bg-white/5 border-white/10 text-white text-right"
+                            className="w-32 bg-muted border-border text-foreground text-right"
                           />
-                          <span className="text-gray-400">FDJ</span>
+                          <span className="text-muted-foreground">DJF</span>
                         </div>
                       </div>
                     ))}
@@ -919,7 +919,7 @@ const TransportOrganizerDashboard = () => {
                   <Button
                     onClick={saveVehiclePrices}
                     disabled={saving}
-                    className="mt-6 bg-ferry hover:bg-ferry/90 text-black"
+                    className="mt-6 bg-primary text-white"
                   >
                     {saving ? (
                       <RefreshCw size={16} className="mr-2 animate-spin" />
@@ -936,43 +936,43 @@ const TransportOrganizerDashboard = () => {
           {activeTab === 'bookings' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 bg-white/5 rounded-xl">
-                  <p className="text-gray-400 text-sm">Reservations</p>
-                  <p className="text-2xl font-bold text-white">{combinedBookings.length}</p>
+                <div className="p-4 bg-muted rounded-xl">
+                  <p className="text-muted-foreground text-sm">Réservations</p>
+                  <p className="text-2xl font-bold text-foreground">{combinedBookings.length}</p>
                 </div>
-                <div className="p-4 bg-white/5 rounded-xl">
-                  <p className="text-gray-400 text-sm">Revenu de la liste</p>
-                  <p className="text-2xl font-bold text-white">
+                <div className="p-4 bg-muted rounded-xl">
+                  <p className="text-muted-foreground text-sm">Revenu de la liste</p>
+                  <p className="text-2xl font-bold text-foreground">
                     {formatMoney(bookingsData?.total_revenue || 0)}
                   </p>
                 </div>
-                <div className="p-4 bg-white/5 rounded-xl">
-                  <p className="text-gray-400 text-sm">Codes promo utilises</p>
-                  <p className="text-2xl font-bold text-white">
+                <div className="p-4 bg-muted rounded-xl">
+                  <p className="text-muted-foreground text-sm">Codes promo utilises</p>
+                  <p className="text-2xl font-bold text-foreground">
                     {combinedBookings.filter((booking) => booking.promo_code).length}
                   </p>
                 </div>
               </div>
 
               {combinedBookings.length === 0 ? (
-                <p className="text-gray-400">Aucune reservation pour le moment.</p>
+                <p className="text-muted-foreground">Aucune reservation pour le moment.</p>
               ) : (
                 <div className="space-y-3">
                   {combinedBookings.slice(0, 50).map((booking) => (
-                    <div key={`${booking.kind}-${booking.id}`} className="p-4 bg-white/5 rounded-xl">
+                    <div key={`${booking.kind}-${booking.id}`} className="p-4 bg-muted rounded-xl">
                       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                         <div>
-                          <p className="text-white font-semibold">{booking.title}</p>
-                          <p className="text-gray-400 text-sm">{booking.subtitle}</p>
-                          <p className="text-gray-500 text-xs mt-2">
-                            Voyage: {booking.date || '-'} | Cree le {formatDateTime(booking.created_at)}
+                          <p className="text-foreground font-semibold">{booking.title}</p>
+                          <p className="text-muted-foreground text-sm">{booking.subtitle}</p>
+                          <p className="text-muted-foreground text-xs mt-2">
+                            Voyage: {booking.date || '-'} | Créé le {formatDateTime(booking.created_at)}
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="text-white font-bold">{formatMoney(booking.amount)}</p>
-                          <p className="text-gray-500 text-sm capitalize">{booking.status || 'valid'}</p>
+                          <p className="text-foreground font-bold">{formatMoney(booking.amount)}</p>
+                          <p className="text-muted-foreground text-sm capitalize">{booking.status || 'valid'}</p>
                           {booking.promo_code && (
-                            <p className="text-green-400 text-xs mt-1">Promo: {booking.promo_code}</p>
+                            <p className="text-success text-xs mt-1">Promo: {booking.promo_code}</p>
                           )}
                         </div>
                       </div>
@@ -986,20 +986,20 @@ const TransportOrganizerDashboard = () => {
           {activeTab === 'announcements' && (
             <div className="space-y-8">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="p-4 bg-white/5 rounded-xl space-y-4">
+                <div className="p-4 bg-muted rounded-xl space-y-4">
                   <div>
-                    <Label className="text-gray-300 mb-2 block">Titre</Label>
+                    <Label className="text-foreground/80 mb-2 block">Titre</Label>
                     <Input
                       value={announcementForm.title}
                       onChange={(event) =>
                         setAnnouncementForm((current) => ({ ...current, title: event.target.value }))
                       }
-                      className="bg-white/5 border-white/10 text-white"
+                      className="bg-muted border-border text-foreground"
                       placeholder="Annulation de la rotation du samedi"
                     />
                   </div>
                   <div>
-                    <Label className="text-gray-300 mb-2 block">Type</Label>
+                    <Label className="text-foreground/80 mb-2 block">Type</Label>
                     <select
                       value={announcementForm.announcement_type}
                       onChange={(event) =>
@@ -1008,7 +1008,7 @@ const TransportOrganizerDashboard = () => {
                           announcement_type: event.target.value,
                         }))
                       }
-                      className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-white"
+                      className="w-full rounded-md border border-border bg-muted px-3 py-2 text-foreground"
                     >
                       <option value="cancellation">Annulation</option>
                       <option value="delay">Retard</option>
@@ -1017,37 +1017,37 @@ const TransportOrganizerDashboard = () => {
                     </select>
                   </div>
                   <div>
-                    <Label className="text-gray-300 mb-2 block">Message</Label>
+                    <Label className="text-foreground/80 mb-2 block">Message</Label>
                     <Textarea
                       value={announcementForm.message}
                       onChange={(event) =>
                         setAnnouncementForm((current) => ({ ...current, message: event.target.value }))
                       }
-                      className="bg-white/5 border-white/10 text-white"
+                      className="bg-muted border-border text-foreground"
                       placeholder="La traversee est annulee pour cause de meteo..."
                     />
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Date du voyage</Label>
+                      <Label className="text-foreground/80 mb-2 block">Date du voyage</Label>
                       <Input
                         type="date"
                         value={announcementForm.travel_date}
                         onChange={(event) =>
                           setAnnouncementForm((current) => ({ ...current, travel_date: event.target.value }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     {transportType === 'ferry' && (
                       <div>
-                        <Label className="text-gray-300 mb-2 block">Destination</Label>
+                        <Label className="text-foreground/80 mb-2 block">Destination</Label>
                         <Input
                           value={announcementForm.destination}
                           onChange={(event) =>
                             setAnnouncementForm((current) => ({ ...current, destination: event.target.value }))
                           }
-                          className="bg-white/5 border-white/10 text-white"
+                          className="bg-muted border-border text-foreground"
                           placeholder="Obock ou Tadjoura"
                         />
                       </div>
@@ -1055,8 +1055,8 @@ const TransportOrganizerDashboard = () => {
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-white text-sm">Annonce active</p>
-                      <p className="text-gray-500 text-xs">Visible dans le parcours de reservation</p>
+                      <p className="text-foreground text-sm">Annonce active</p>
+                      <p className="text-muted-foreground text-xs">Visible dans le parcours de reservation</p>
                     </div>
                     <Switch
                       checked={announcementForm.active}
@@ -1065,24 +1065,24 @@ const TransportOrganizerDashboard = () => {
                       }
                     />
                   </div>
-                  <Button onClick={createAnnouncement} disabled={saving} className="bg-ferry text-black">
+                  <Button onClick={createAnnouncement} disabled={saving} className="bg-primary text-white">
                     <Megaphone size={16} className="mr-2" /> Publier l annonce
                   </Button>
                 </div>
 
                 <div className="space-y-3">
                   {announcements.length === 0 ? (
-                    <div className="p-6 bg-white/5 rounded-xl text-gray-400">
-                      Aucune annonce. Creez une annonce pour gerer les annulations ou retards.
+                    <div className="p-6 bg-muted rounded-xl text-muted-foreground">
+                      Aucune annonce. Créez une annonce pour gérer les annulations ou retards.
                     </div>
                   ) : (
                     announcements.map((announcement) => (
-                      <div key={announcement.id} className="p-4 bg-white/5 rounded-xl">
+                      <div key={announcement.id} className="p-4 bg-muted rounded-xl">
                         <div className="flex items-start justify-between gap-4">
                           <div>
-                            <p className="text-white font-semibold">{announcement.title}</p>
-                            <p className="text-gray-400 text-sm mt-1">{announcement.message}</p>
-                            <p className="text-gray-500 text-xs mt-2">
+                            <p className="text-foreground font-semibold">{announcement.title}</p>
+                            <p className="text-muted-foreground text-sm mt-1">{announcement.message}</p>
+                            <p className="text-muted-foreground text-xs mt-2">
                               {announcement.announcement_type} • {announcement.travel_date || 'general'}
                               {announcement.destination ? ` • ${announcement.destination}` : ''}
                             </p>
@@ -1091,15 +1091,15 @@ const TransportOrganizerDashboard = () => {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="border-white/20 text-white"
+                              className="border-border text-foreground"
                               onClick={() => toggleAnnouncement(announcement)}
                             >
-                              {announcement.active ? 'Desactiver' : 'Activer'}
+                              {announcement.active ? 'Désactiver' : 'Activer'}
                             </Button>
-                            <Button
+                            <Button aria-label="Supprimer"
                               variant="ghost"
                               size="sm"
-                              className="text-red-400 hover:text-red-300"
+                              className="text-destructive hover:text-destructive"
                               onClick={() => deleteAnnouncement(announcement.id)}
                             >
                               <Trash2 size={16} />
@@ -1117,39 +1117,39 @@ const TransportOrganizerDashboard = () => {
           {activeTab === 'agencies' && (
             <div className="space-y-8">
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                <div className="p-4 bg-white/5 rounded-xl space-y-4">
-                  <h3 className="text-white font-semibold flex items-center gap-2">
+                <div className="p-4 bg-muted rounded-xl space-y-4">
+                  <h3 className="text-foreground font-semibold flex items-center gap-2">
                     <Building2 size={18} className="text-ferry" /> Nouvelle agence
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Nom</Label>
+                      <Label className="text-foreground/80 mb-2 block">Nom</Label>
                       <Input
                         value={agencyForm.name}
                         onChange={(event) => setAgencyForm((current) => ({ ...current, name: event.target.value }))}
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Contact</Label>
+                      <Label className="text-foreground/80 mb-2 block">Contact</Label>
                       <Input
                         value={agencyForm.contact_name}
                         onChange={(event) =>
                           setAgencyForm((current) => ({ ...current, contact_name: event.target.value }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Telephone</Label>
+                      <Label className="text-foreground/80 mb-2 block">Téléphone</Label>
                       <Input
                         value={agencyForm.phone}
                         onChange={(event) => setAgencyForm((current) => ({ ...current, phone: event.target.value }))}
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Objectif reservations</Label>
+                      <Label className="text-foreground/80 mb-2 block">Objectif reservations</Label>
                       <Input
                         type="number"
                         value={agencyForm.target_bookings}
@@ -1159,40 +1159,40 @@ const TransportOrganizerDashboard = () => {
                             target_bookings: Number(event.target.value || 0),
                           }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                   </div>
                   <div>
-                    <Label className="text-gray-300 mb-2 block">Notes</Label>
+                    <Label className="text-foreground/80 mb-2 block">Notes</Label>
                     <Textarea
                       value={agencyForm.notes}
                       onChange={(event) => setAgencyForm((current) => ({ ...current, notes: event.target.value }))}
-                      className="bg-white/5 border-white/10 text-white"
+                      className="bg-muted border-border text-foreground"
                     />
                   </div>
-                  <Button onClick={createAgency} disabled={saving} className="bg-ferry text-black">
-                    Creer l agence
+                  <Button onClick={createAgency} disabled={saving} className="bg-primary text-white">
+                    Créer l'agence
                   </Button>
                 </div>
 
-                <div className="p-4 bg-white/5 rounded-xl space-y-4">
-                  <h3 className="text-white font-semibold flex items-center gap-2">
-                    <Shield size={18} className="text-cyan-400" /> Nouveau staff
+                <div className="p-4 bg-muted rounded-xl space-y-4">
+                  <h3 className="text-foreground font-semibold flex items-center gap-2">
+                    <Shield size={18} className="text-primary" /> Nouveau staff
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Nom complet</Label>
+                      <Label className="text-foreground/80 mb-2 block">Nom complet</Label>
                       <Input
                         value={staffForm.full_name}
                         onChange={(event) =>
                           setStaffForm((current) => ({ ...current, full_name: event.target.value }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Username</Label>
+                      <Label className="text-foreground/80 mb-2 block">Username</Label>
                       <Input
                         value={staffForm.username}
                         onChange={(event) =>
@@ -1201,25 +1201,25 @@ const TransportOrganizerDashboard = () => {
                             username: event.target.value.toLowerCase().replace(/\s+/g, '_'),
                           }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Role</Label>
+                      <Label className="text-foreground/80 mb-2 block">Role</Label>
                       <Input
                         value={staffForm.role}
                         onChange={(event) => setStaffForm((current) => ({ ...current, role: event.target.value }))}
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Agence</Label>
+                      <Label className="text-foreground/80 mb-2 block">Agence</Label>
                       <select
                         value={staffForm.agency_id}
                         onChange={(event) =>
                           setStaffForm((current) => ({ ...current, agency_id: event.target.value }))
                         }
-                        className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-white"
+                        className="w-full rounded-md border border-border bg-muted px-3 py-2 text-foreground"
                       >
                         <option value="">Sans agence</option>
                         {agencies.map((agency) => (
@@ -1230,38 +1230,38 @@ const TransportOrganizerDashboard = () => {
                       </select>
                     </div>
                   </div>
-                  <Button onClick={createStaff} disabled={saving} className="bg-cyan-400 text-black hover:bg-cyan-300">
-                    Creer le compte staff
+                  <Button onClick={createStaff} disabled={saving} className="bg-primary text-white hover:bg-primary/90">
+                    Créer le compte staff
                   </Button>
                 </div>
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold text-white mb-4">Performance des agences</h3>
+                <h3 className="text-lg font-semibold text-foreground mb-4">Performance des agences</h3>
                 {performance.agencies?.length === 0 ? (
-                  <p className="text-gray-400">Aucune agence pour le moment.</p>
+                  <p className="text-muted-foreground">Aucune agence pour le moment.</p>
                 ) : (
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                     {performance.agencies.map((agency) => (
-                      <div key={agency.id} className="p-4 bg-white/5 rounded-xl">
+                      <div key={agency.id} className="p-4 bg-muted rounded-xl">
                         <div className="flex items-start justify-between gap-4">
                           <div>
-                            <p className="text-white font-semibold">{agency.name}</p>
-                            <p className="text-gray-400 text-sm">{agency.contact_name || 'Sans contact'}</p>
+                            <p className="text-foreground font-semibold">{agency.name}</p>
+                            <p className="text-muted-foreground text-sm">{agency.contact_name || 'Sans contact'}</p>
                           </div>
                           <div className="flex items-center gap-2">
                             <Button
                               variant="outline"
                               size="sm"
-                              className="border-white/20 text-white"
+                              className="border-border text-foreground"
                               onClick={() => toggleAgency(agency)}
                             >
-                              {agency.active ? 'Desactiver' : 'Activer'}
+                              {agency.active ? 'Désactiver' : 'Activer'}
                             </Button>
-                            <Button
+                            <Button aria-label="Supprimer"
                               variant="ghost"
                               size="sm"
-                              className="text-red-400 hover:text-red-300"
+                              className="text-destructive hover:text-destructive"
                               onClick={() => deleteAgency(agency.id)}
                             >
                               <Trash2 size={16} />
@@ -1269,23 +1269,23 @@ const TransportOrganizerDashboard = () => {
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3 mt-4 text-sm">
-                          <div className="p-3 bg-white/5 rounded-lg">
-                            <p className="text-gray-400">Reservations</p>
-                            <p className="text-white font-bold">{agency.bookings_count || 0}</p>
+                          <div className="p-3 bg-muted rounded-lg">
+                            <p className="text-muted-foreground">Réservations</p>
+                            <p className="text-foreground font-bold">{agency.bookings_count || 0}</p>
                           </div>
-                          <div className="p-3 bg-white/5 rounded-lg">
-                            <p className="text-gray-400">Ventes</p>
-                            <p className="text-white font-bold">{formatMoney(agency.total_sales || 0)}</p>
+                          <div className="p-3 bg-muted rounded-lg">
+                            <p className="text-muted-foreground">Ventes</p>
+                            <p className="text-foreground font-bold">{formatMoney(agency.total_sales || 0)}</p>
                           </div>
-                          <div className="p-3 bg-white/5 rounded-lg">
-                            <p className="text-gray-400">Staff</p>
-                            <p className="text-white font-bold">
+                          <div className="p-3 bg-muted rounded-lg">
+                            <p className="text-muted-foreground">Staff</p>
+                            <p className="text-foreground font-bold">
                               {agency.active_staff || 0}/{agency.staff_count || 0}
                             </p>
                           </div>
-                          <div className="p-3 bg-white/5 rounded-lg">
-                            <p className="text-gray-400">Objectif atteint</p>
-                            <p className="text-white font-bold">{agency.goal_progress || 0}%</p>
+                          <div className="p-3 bg-muted rounded-lg">
+                            <p className="text-muted-foreground">Objectif atteint</p>
+                            <p className="text-foreground font-bold">{agency.goal_progress || 0}%</p>
                           </div>
                         </div>
                       </div>
@@ -1295,37 +1295,37 @@ const TransportOrganizerDashboard = () => {
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold text-white mb-4">Staff transport</h3>
+                <h3 className="text-lg font-semibold text-foreground mb-4">Staff transport</h3>
                 {staffList.length === 0 ? (
-                  <p className="text-gray-400">Aucun staff cree pour le moment.</p>
+                  <p className="text-muted-foreground">Aucun staff cree pour le moment.</p>
                 ) : (
                   <div className="space-y-3">
                     {performance.staff.map((staff) => (
-                      <div key={staff.id} className="p-4 bg-white/5 rounded-xl">
+                      <div key={staff.id} className="p-4 bg-muted rounded-xl">
                         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                           <div>
-                            <p className="text-white font-semibold">{staff.full_name}</p>
-                            <p className="text-gray-400 text-sm">@{staff.username} • {staff.role}</p>
-                            <p className="text-gray-500 text-xs mt-1">
+                            <p className="text-foreground font-semibold">{staff.full_name}</p>
+                            <p className="text-muted-foreground text-sm">@{staff.username} • {staff.role}</p>
+                            <p className="text-muted-foreground text-xs mt-1">
                               {agencies.find((agency) => agency.id === staff.agency_id)?.name || 'Sans agence'}
                             </p>
                           </div>
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                             <div>
-                              <p className="text-gray-400">Reservations</p>
-                              <p className="text-white font-bold">{staff.bookings_count || 0}</p>
+                              <p className="text-muted-foreground">Réservations</p>
+                              <p className="text-foreground font-bold">{staff.bookings_count || 0}</p>
                             </div>
                             <div>
-                              <p className="text-gray-400">Ventes</p>
-                              <p className="text-white font-bold">{formatMoney(staff.total_sales || 0)}</p>
+                              <p className="text-muted-foreground">Ventes</p>
+                              <p className="text-foreground font-bold">{formatMoney(staff.total_sales || 0)}</p>
                             </div>
                             <div>
-                              <p className="text-gray-400">Promos</p>
-                              <p className="text-white font-bold">{staff.promo_codes_count || 0}</p>
+                              <p className="text-muted-foreground">Promos</p>
+                              <p className="text-foreground font-bold">{staff.promo_codes_count || 0}</p>
                             </div>
                             <div>
-                              <p className="text-gray-400">Etat</p>
-                              <p className={staff.active ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}>
+                              <p className="text-muted-foreground">Etat</p>
+                              <p className={staff.active ? 'text-success font-bold' : 'text-destructive font-bold'}>
                                 {staff.active ? 'Actif' : 'Inactif'}
                               </p>
                             </div>
@@ -1334,23 +1334,23 @@ const TransportOrganizerDashboard = () => {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="border-white/20 text-white"
+                              className="border-border text-foreground"
                               onClick={() => toggleStaff(staff)}
                             >
-                              {staff.active ? 'Desactiver' : 'Activer'}
+                              {staff.active ? 'Désactiver' : 'Activer'}
                             </Button>
                             <Button
                               variant="outline"
                               size="sm"
-                              className="border-white/20 text-white"
+                              className="border-border text-foreground"
                               onClick={() => resetStaffPassword(staff.id)}
                             >
                               Reset password
                             </Button>
-                            <Button
+                            <Button aria-label="Supprimer"
                               variant="ghost"
                               size="sm"
-                              className="text-red-400 hover:text-red-300"
+                              className="text-destructive hover:text-destructive"
                               onClick={() => deleteStaff(staff.id)}
                             >
                               <Trash2 size={16} />
@@ -1368,44 +1368,44 @@ const TransportOrganizerDashboard = () => {
           {activeTab === 'promo' && (
             <div className="space-y-8">
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                <div className="p-4 bg-white/5 rounded-xl space-y-4">
-                  <h3 className="text-white font-semibold flex items-center gap-2">
-                    <TicketPercent size={18} className="text-green-400" /> Nouveau code promo
+                <div className="p-4 bg-muted rounded-xl space-y-4">
+                  <h3 className="text-foreground font-semibold flex items-center gap-2">
+                    <TicketPercent size={18} className="text-success" /> Nouveau code promo
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Code</Label>
+                      <Label className="text-foreground/80 mb-2 block">Code</Label>
                       <Input
                         value={promoForm.code}
                         onChange={(event) =>
                           setPromoForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Titre</Label>
+                      <Label className="text-foreground/80 mb-2 block">Titre</Label>
                       <Input
                         value={promoForm.title}
                         onChange={(event) => setPromoForm((current) => ({ ...current, title: event.target.value }))}
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Type</Label>
+                      <Label className="text-foreground/80 mb-2 block">Type</Label>
                       <select
                         value={promoForm.discount_type}
                         onChange={(event) =>
                           setPromoForm((current) => ({ ...current, discount_type: event.target.value }))
                         }
-                        className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-white"
+                        className="w-full rounded-md border border-border bg-muted px-3 py-2 text-foreground"
                       >
                         <option value="percentage">Pourcentage</option>
                         <option value="fixed">Montant fixe</option>
                       </select>
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Valeur</Label>
+                      <Label className="text-foreground/80 mb-2 block">Valeur</Label>
                       <Input
                         type="number"
                         value={promoForm.discount_value}
@@ -1415,39 +1415,39 @@ const TransportOrganizerDashboard = () => {
                             discount_value: Number(event.target.value || 0),
                           }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Utilisations max</Label>
+                      <Label className="text-foreground/80 mb-2 block">Utilisations max</Label>
                       <Input
                         type="number"
                         value={promoForm.max_uses}
                         onChange={(event) =>
                           setPromoForm((current) => ({ ...current, max_uses: Number(event.target.value || 1) }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Date expiration</Label>
+                      <Label className="text-foreground/80 mb-2 block">Date expiration</Label>
                       <Input
                         type="date"
                         value={promoForm.valid_until}
                         onChange={(event) =>
                           setPromoForm((current) => ({ ...current, valid_until: event.target.value }))
                         }
-                        className="bg-white/5 border-white/10 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Agence</Label>
+                      <Label className="text-foreground/80 mb-2 block">Agence</Label>
                       <select
                         value={promoForm.agency_id}
                         onChange={(event) =>
                           setPromoForm((current) => ({ ...current, agency_id: event.target.value }))
                         }
-                        className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-white"
+                        className="w-full rounded-md border border-border bg-muted px-3 py-2 text-foreground"
                       >
                         <option value="">Aucune</option>
                         {agencies.map((agency) => (
@@ -1458,13 +1458,13 @@ const TransportOrganizerDashboard = () => {
                       </select>
                     </div>
                     <div>
-                      <Label className="text-gray-300 mb-2 block">Staff</Label>
+                      <Label className="text-foreground/80 mb-2 block">Staff</Label>
                       <select
                         value={promoForm.staff_id}
                         onChange={(event) =>
                           setPromoForm((current) => ({ ...current, staff_id: event.target.value }))
                         }
-                        className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-white"
+                        className="w-full rounded-md border border-border bg-muted px-3 py-2 text-foreground"
                       >
                         <option value="">Aucun</option>
                         {staffList.map((staff) => (
@@ -1475,43 +1475,43 @@ const TransportOrganizerDashboard = () => {
                       </select>
                     </div>
                   </div>
-                  <Button onClick={createPromoCode} disabled={saving} className="bg-green-500 text-black hover:bg-green-400">
-                    Creer le code promo
+                  <Button onClick={createPromoCode} disabled={saving} className="bg-primary text-white hover:bg-primary/90">
+                    Créer le code promo
                   </Button>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="p-4 bg-white/5 rounded-xl">
-                    <p className="text-gray-400 text-sm">Codes promo</p>
-                    <p className="text-2xl font-bold text-white">{promoCodes.length}</p>
+                  <div className="p-4 bg-muted rounded-xl">
+                    <p className="text-muted-foreground text-sm">Codes promo</p>
+                    <p className="text-2xl font-bold text-foreground">{promoCodes.length}</p>
                   </div>
-                  <div className="p-4 bg-white/5 rounded-xl">
-                    <p className="text-gray-400 text-sm">Utilisations</p>
-                    <p className="text-2xl font-bold text-white">{performance.totals?.bookings || 0}</p>
+                  <div className="p-4 bg-muted rounded-xl">
+                    <p className="text-muted-foreground text-sm">Utilisations</p>
+                    <p className="text-2xl font-bold text-foreground">{performance.totals?.bookings || 0}</p>
                   </div>
-                  <div className="p-4 bg-white/5 rounded-xl">
-                    <p className="text-gray-400 text-sm">Ventes generees</p>
-                    <p className="text-2xl font-bold text-white">{formatMoney(performance.totals?.sales || 0)}</p>
+                  <div className="p-4 bg-muted rounded-xl">
+                    <p className="text-muted-foreground text-sm">Ventes générées</p>
+                    <p className="text-2xl font-bold text-foreground">{formatMoney(performance.totals?.sales || 0)}</p>
                   </div>
                 </div>
               </div>
 
               {promoCodes.length === 0 ? (
-                <p className="text-gray-400">Aucun code promo cree pour le moment.</p>
+                <p className="text-muted-foreground">Aucun code promo cree pour le moment.</p>
               ) : (
                 <div className="space-y-3">
                   {promoCodes.map((promo) => (
-                    <div key={promo.id} className="p-4 bg-white/5 rounded-xl">
+                    <div key={promo.id} className="p-4 bg-muted rounded-xl">
                       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                         <div>
                           <button
                             onClick={() => copyText(promo.code)}
-                            className="font-mono text-green-400 font-bold text-lg"
+                            className="font-mono text-success font-bold text-lg"
                           >
                             {promo.code}
                           </button>
-                          <p className="text-white">{promo.title || promo.code}</p>
-                          <p className="text-gray-500 text-sm">
+                          <p className="text-foreground">{promo.title || promo.code}</p>
+                          <p className="text-muted-foreground text-sm">
                             {promo.discount_type === 'percentage'
                               ? `-${promo.discount_value}%`
                               : `-${formatMoney(promo.discount_value)}`}
@@ -1521,22 +1521,22 @@ const TransportOrganizerDashboard = () => {
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                           <div>
-                            <p className="text-gray-400">Ventes</p>
-                            <p className="text-white font-bold">{formatMoney(promo.total_sales || 0)}</p>
+                            <p className="text-muted-foreground">Ventes</p>
+                            <p className="text-foreground font-bold">{formatMoney(promo.total_sales || 0)}</p>
                           </div>
                           <div>
-                            <p className="text-gray-400">Expire</p>
-                            <p className="text-white font-bold">{promo.valid_until ? formatDate(promo.valid_until) : 'Jamais'}</p>
+                            <p className="text-muted-foreground">Expire</p>
+                            <p className="text-foreground font-bold">{promo.valid_until ? formatDate(promo.valid_until) : 'Jamais'}</p>
                           </div>
                           <div>
-                            <p className="text-gray-400">Agence</p>
-                            <p className="text-white font-bold">
+                            <p className="text-muted-foreground">Agence</p>
+                            <p className="text-foreground font-bold">
                               {agencies.find((agency) => agency.id === promo.agency_id)?.name || '-'}
                             </p>
                           </div>
                           <div>
-                            <p className="text-gray-400">Staff</p>
-                            <p className="text-white font-bold">
+                            <p className="text-muted-foreground">Staff</p>
+                            <p className="text-foreground font-bold">
                               {staffList.find((staff) => staff.id === promo.staff_id)?.full_name || '-'}
                             </p>
                           </div>
@@ -1545,15 +1545,15 @@ const TransportOrganizerDashboard = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="border-white/20 text-white"
+                            className="border-border text-foreground"
                             onClick={() => togglePromoCode(promo)}
                           >
-                            {promo.active ? 'Desactiver' : 'Activer'}
+                            {promo.active ? 'Désactiver' : 'Activer'}
                           </Button>
-                          <Button
+                          <Button aria-label="Supprimer"
                             variant="ghost"
                             size="sm"
-                            className="text-red-400 hover:text-red-300"
+                            className="text-destructive hover:text-destructive"
                             onClick={() => deletePromoCode(promo.id)}
                           >
                             <Trash2 size={16} />
@@ -1570,16 +1570,16 @@ const TransportOrganizerDashboard = () => {
 
         {transportType === 'ferry' && dashboardData.revenue.vehicle_revenue > 0 && (
           <div className="panel p-6 rounded-xl">
-            <h3 className="text-lg font-semibold text-white mb-4">Repartition des revenus</h3>
+            <h3 className="text-lg font-semibold text-foreground mb-4">Repartition des revenus</h3>
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-white/5 rounded-lg">
-                <p className="text-gray-400 text-sm">Passagers</p>
-                <p className="text-2xl font-bold text-white">
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-muted-foreground text-sm">Passagers</p>
+                <p className="text-2xl font-bold text-foreground">
                   {formatMoney(dashboardData.revenue.passenger_revenue)}
                 </p>
               </div>
-              <div className="p-4 bg-white/5 rounded-lg">
-                <p className="text-gray-400 text-sm">Vehicules</p>
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-muted-foreground text-sm">Vehicules</p>
                 <p className="text-2xl font-bold text-ferry">
                   {formatMoney(dashboardData.revenue.vehicle_revenue)}
                 </p>

@@ -184,10 +184,10 @@ const OrganizerEvents = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl text-white">Mes Événements</h1>
-          <p className="text-gray-400">{events.length} événement(s)</p>
+          <h1 className="font-display font-bold text-2xl text-foreground">Mes événements</h1>
+          <p className="text-muted-foreground">{events.length} événement(s)</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-green-500 hover:bg-green-600 text-black gap-2">
+        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-white gap-2">
           <Plus size={20} />
           Créer
         </Button>
@@ -197,28 +197,28 @@ const OrganizerEvents = () => {
       <div className="space-y-4">
         {events.length === 0 ? (
           <div className="panel p-12 rounded-xl text-center">
-            <Calendar className="mx-auto text-gray-500 mb-4" size={48} />
-            <p className="text-gray-400">Aucun événement. Créez votre premier!</p>
+            <Calendar className="mx-auto text-muted-foreground mb-4" size={48} />
+            <p className="text-muted-foreground">Aucun événement. Créez votre premier!</p>
           </div>
         ) : (
           events.map(event => (
             <div key={event.id} className="panel p-4 rounded-xl">
               <div className="flex gap-4">
                 <img
-                  src={event.image_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=200'}
+                  src={event.image_url || '/illustrations/event.svg'}
                   alt={event.title}
                   className="w-24 h-24 rounded-lg object-cover"
                 />
                 <div className="flex-1">
-                  <h3 className="font-unbounded font-semibold text-white">{event.title}</h3>
-                  <p className="text-gray-400 text-sm">{event.date} • {event.venue}</p>
+                  <h3 className="font-display font-semibold text-foreground">{event.title}</h3>
+                  <p className="text-muted-foreground text-sm">{event.date} • {event.venue}</p>
                   <div className="flex items-center gap-4 mt-2">
-                    <span className="text-green-400 font-mono">
+                    <span className="text-success font-mono">
                       {event.sold_tickets} / {event.total_tickets} vendus
                     </span>
-                    <div className="flex-1 bg-white/10 rounded-full h-2 max-w-[200px]">
+                    <div className="flex-1 bg-muted rounded-full h-2 max-w-[200px]">
                       <div 
-                        className="bg-green-500 h-2 rounded-full"
+                        className="bg-primary h-2 rounded-full"
                         style={{ width: `${(event.sold_tickets / event.total_tickets) * 100}%` }}
                       />
                     </div>
@@ -228,20 +228,20 @@ const OrganizerEvents = () => {
               {/* Ticket Types */}
               <div className="mt-4 flex flex-wrap gap-2">
                 {event.ticket_types?.map((tt, i) => (
-                  <span key={i} className="px-3 py-1 bg-white/10 rounded-full text-sm text-gray-300">
+                  <span key={i} className="px-3 py-1 bg-muted rounded-full text-sm text-foreground/80">
                     {tt.name}: {tt.sold || 0}/{tt.quantity} • {formatPrice(tt.price)}
                   </span>
                 ))}
               </div>
               {/* Live Dashboard Button */}
-              <div className="mt-4 pt-4 border-t border-white/10 flex justify-end">
+              <div className="mt-4 pt-4 border-t border-border flex justify-end">
                 <Button
                   onClick={() => navigate(`/organizer/live/${event.id}`)}
-                  className="bg-green-500 hover:bg-green-600 text-black gap-2"
+                  className="bg-primary hover:bg-primary/90 text-white gap-2"
                   data-testid={`live-dashboard-btn-${event.id}`}
                 >
                   <Activity size={18} />
-                  Dashboard Live
+                  Suivi en direct
                 </Button>
               </div>
             </div>
@@ -253,7 +253,7 @@ const OrganizerEvents = () => {
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="font-unbounded">Créer un événement</DialogTitle>
+            <DialogTitle className="font-display">Créer un événement</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-6 mt-4">
@@ -316,18 +316,18 @@ const OrganizerEvents = () => {
                 <div className="mt-2 space-y-3">
                   {/* Preview */}
                   {formData.image_url && (
-                    <div className="relative w-full h-40 rounded-xl overflow-hidden bg-white/5">
+                    <div className="relative w-full h-40 rounded-xl overflow-hidden bg-muted">
                       <img 
                         src={formData.image_url} 
                         alt="Preview" 
                         className="w-full h-full object-cover"
                       />
-                      <button
+                      <button aria-label="Fermer"
                         type="button"
                         onClick={() => setFormData({ ...formData, image_url: '' })}
-                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-red-500 flex items-center justify-center hover:bg-red-600"
+                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-destructive flex items-center justify-center hover:bg-destructive/90"
                       >
-                        <X size={16} className="text-white" />
+                        <X size={16} className="text-foreground" />
                       </button>
                     </div>
                   )}
@@ -355,7 +355,7 @@ const OrganizerEvents = () => {
                       )}
                       {uploading ? 'Téléchargement...' : 'Choisir une image'}
                     </Button>
-                    <span className="text-gray-500 text-sm self-center">ou</span>
+                    <span className="text-muted-foreground text-sm self-center">ou</span>
                     <Input
                       value={formData.image_url}
                       onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
@@ -363,7 +363,7 @@ const OrganizerEvents = () => {
                       className="flex-1"
                     />
                   </div>
-                  <p className="text-gray-500 text-xs">JPG, PNG, WebP ou GIF. Max 5MB.</p>
+                  <p className="text-muted-foreground text-xs">JPG, PNG, WebP ou GIF. Max 5MB.</p>
                 </div>
               </div>
 
@@ -392,10 +392,10 @@ const OrganizerEvents = () => {
                 {formData.ticket_types.map((tt, index) => (
                   <div key={index} className="panel p-4 rounded-xl">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-white font-medium">Type {index + 1}</span>
+                      <span className="text-foreground font-medium">Type {index + 1}</span>
                       {formData.ticket_types.length > 1 && (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => removeTicketType(index)}>
-                          <Trash2 size={16} className="text-red-400" />
+                        <Button aria-label="Supprimer" type="button" variant="ghost" size="sm" onClick={() => removeTicketType(index)}>
+                          <Trash2 size={16} className="text-destructive" />
                         </Button>
                       )}
                     </div>
@@ -450,7 +450,7 @@ const OrganizerEvents = () => {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={saving} className="bg-green-500 hover:bg-green-600 text-black">
+              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
                 {saving ? <Loader2 className="animate-spin" size={20} /> : 'Créer'}
               </Button>
             </div>

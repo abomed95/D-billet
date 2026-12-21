@@ -398,22 +398,22 @@ const StaffScannerPage = () => {
     if (!scanResult) return {};
     switch (scanResult.status) {
       case 'valid':
-        return { bg: 'bg-green-500', icon: CheckCircle };
+        return { bg: 'bg-success', icon: CheckCircle };
       case 'invalid':
-        return { bg: 'bg-red-500', icon: XCircle };
+        return { bg: 'bg-destructive', icon: XCircle };
       case 'already_scanned':
-        return { bg: 'bg-orange-500', icon: AlertTriangle };
+        return { bg: 'bg-warning', icon: AlertTriangle };
       default:
-        return { bg: 'bg-red-500', icon: XCircle };
+        return { bg: 'bg-destructive', icon: XCircle };
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#050505] flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <Shield className="text-orange-500 mx-auto mb-4 animate-pulse" size={48} />
-          <p className="text-gray-400">Chargement...</p>
+          <Shield className="text-warning mx-auto mb-4 animate-pulse" size={48} />
+          <p className="text-muted-foreground">Chargement...</p>
         </div>
       </div>
     );
@@ -422,22 +422,23 @@ const StaffScannerPage = () => {
   if (!isAuthenticated) return null;
 
   return (
-    <div className="min-h-screen bg-[#050505] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <div className="bg-gradient-to-r from-orange-600 to-red-600 p-4 safe-area-top">
+      <div className="bg-navy p-4 safe-area-top">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="text-white" size={24} />
             <div>
               <p className="text-white font-semibold text-sm">{staff?.full_name}</p>
-              <p className="text-white/70 text-xs">Staff Scanner</p>
+              <p className="text-white text-xs">Staff Scanner</p>
             </div>
           </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={handleLogout}
-            className="text-white hover:bg-white/20"
+            aria-label="Se déconnecter"
+            className="text-white hover:bg-white/10 hover:text-white"
           >
             <LogOut size={20} />
           </Button>
@@ -446,18 +447,18 @@ const StaffScannerPage = () => {
 
       {/* Event Selector */}
       {events.length > 1 && (
-        <div className="p-4 border-b border-white/10">
+        <div className="p-4 border-b border-border">
           <button
             onClick={() => setShowEventSelector(!showEventSelector)}
-            className="w-full flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10"
+            className="w-full flex items-center justify-between p-3 rounded-xl bg-muted border border-border"
           >
             <div className="flex items-center gap-3">
-              <Ticket className="text-orange-400" size={20} />
-              <span className="text-white font-medium">
+              <Ticket className="text-warning" size={20} />
+              <span className="text-foreground font-medium">
                 {selectedEvent ? selectedEvent.title : 'Sélectionner un événement'}
               </span>
             </div>
-            <ChevronDown className={`text-gray-400 transition-transform ${showEventSelector ? 'rotate-180' : ''}`} size={20} />
+            <ChevronDown className={`text-muted-foreground transition-transform ${showEventSelector ? 'rotate-180' : ''}`} size={20} />
           </button>
           
           {showEventSelector && (
@@ -473,12 +474,12 @@ const StaffScannerPage = () => {
                   }}
                   className={`w-full p-3 rounded-xl text-left transition-all ${
                     selectedEvent?.id === event.id 
-                      ? 'bg-orange-500/20 border border-orange-500' 
-                      : 'bg-white/5 border border-white/10'
+                      ? 'bg-warning/10 border border-warning' 
+                      : 'bg-muted border border-border'
                   }`}
                 >
-                  <p className="text-white font-medium">{event.title}</p>
-                  <p className="text-gray-400 text-sm">{event.date} • {event.venue}</p>
+                  <p className="text-foreground font-medium">{event.title}</p>
+                  <p className="text-muted-foreground text-sm">{event.date} • {event.venue}</p>
                 </button>
               ))}
             </div>
@@ -488,12 +489,12 @@ const StaffScannerPage = () => {
 
       {/* Single event display */}
       {events.length === 1 && selectedEvent && (
-        <div className="p-4 border-b border-white/10">
-          <div className="flex items-center gap-3 p-3 rounded-xl bg-orange-500/10 border border-orange-500/30">
-            <Ticket className="text-orange-400" size={20} />
+        <div className="p-4 border-b border-border">
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-warning/10 border border-warning/30">
+            <Ticket className="text-warning" size={20} />
             <div>
-              <p className="text-white font-medium">{selectedEvent.title}</p>
-              <p className="text-gray-400 text-sm">{selectedEvent.date}</p>
+              <p className="text-foreground font-medium">{selectedEvent.title}</p>
+              <p className="text-muted-foreground text-sm">{selectedEvent.date}</p>
             </div>
           </div>
         </div>
@@ -501,40 +502,40 @@ const StaffScannerPage = () => {
 
       {/* Stats Bar */}
       {selectedEvent && (
-        <div className="flex items-center justify-center gap-6 p-4 bg-white/5">
+        <div className="flex items-center justify-center gap-6 p-4 bg-muted">
           <div className="text-center">
-            <p className="text-2xl font-bold text-green-400">{stats.entries}</p>
-            <p className="text-gray-400 text-xs">Entrées</p>
+            <p className="text-2xl font-bold text-success">{stats.entries}</p>
+            <p className="text-muted-foreground text-xs">Entrées</p>
           </div>
-          <div className="w-px h-10 bg-white/20"></div>
+          <div className="w-px h-10 bg-muted"></div>
           <div className="text-center">
-            <p className="text-2xl font-bold text-white">{stats.total}</p>
-            <p className="text-gray-400 text-xs">Billets</p>
+            <p className="text-2xl font-bold text-foreground">{stats.total}</p>
+            <p className="text-muted-foreground text-xs">Billets</p>
           </div>
-          <div className="w-px h-10 bg-white/20"></div>
+          <div className="w-px h-10 bg-muted"></div>
           <div className="text-center">
-            <p className="text-2xl font-bold text-orange-400">
+            <p className="text-2xl font-bold text-warning">
               {stats.total > 0 ? Math.round((stats.entries / stats.total) * 100) : 0}%
             </p>
-            <p className="text-gray-400 text-xs">Taux</p>
+            <p className="text-muted-foreground text-xs">Taux</p>
           </div>
         </div>
       )}
 
       {/* Offline control: manifest, connection state, pending queue */}
       {selectedEvent && (
-        <div className="px-4 py-3 border-b border-white/10 space-y-2">
+        <div className="px-4 py-3 border-b border-border space-y-2">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span
-                className={`h-2 w-2 rounded-full ${online ? 'bg-green-400' : 'bg-orange-400'}`}
+                className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`}
                 aria-hidden="true"
               />
-              <span className="text-sm text-gray-300">
+              <span className="text-sm text-foreground/80">
                 {online ? 'En ligne' : 'Hors ligne'}
               </span>
               {queued > 0 && (
-                <span className="text-xs text-orange-300" data-testid="queue-count">
+                <span className="text-xs text-warning" data-testid="queue-count">
                   · {queued} scan{queued > 1 ? 's' : ''} en attente
                 </span>
               )}
@@ -545,7 +546,7 @@ const StaffScannerPage = () => {
                 onClick={syncQueue}
                 disabled={syncing}
                 size="sm"
-                className="bg-green-500 hover:bg-green-600 text-black"
+                className="bg-primary hover:bg-primary/90 text-white"
                 data-testid="sync-btn"
               >
                 <RefreshCw size={14} className={`mr-1 ${syncing ? 'animate-spin' : ''}`} />
@@ -564,7 +565,7 @@ const StaffScannerPage = () => {
             )}
           </div>
 
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             {manifest
               ? `Manifeste : ${manifest.count} billet${manifest.count > 1 ? 's' : ''}, chargé le ${new Date(manifest.generated_at).toLocaleString('fr-FR')}`
               : 'Aucun manifeste sur cet appareil. Téléchargez-le avant le départ pour pouvoir contrôler sans réseau.'}
@@ -574,8 +575,8 @@ const StaffScannerPage = () => {
             <div
               className={`rounded-lg p-2 text-xs ${
                 syncReport.error || (syncReport.conflicts && syncReport.conflicts.length)
-                  ? 'bg-red-500/10 border border-red-500/30 text-red-300'
-                  : 'bg-green-500/10 border border-green-500/30 text-green-300'
+                  ? 'bg-destructive/10 border border-destructive/30 text-destructive'
+                  : 'bg-accent border border-primary/30 text-success'
               }`}
               data-testid="sync-report"
             >
@@ -604,20 +605,20 @@ const StaffScannerPage = () => {
       <div className="flex-1 flex flex-col items-center justify-center p-4">
         {!selectedEvent ? (
           <div className="text-center">
-            <Ticket className="text-gray-600 mx-auto mb-4" size={64} />
-            <p className="text-gray-400">Sélectionnez un événement pour commencer</p>
+            <Ticket className="text-muted-foreground mx-auto mb-4" size={64} />
+            <p className="text-muted-foreground">Sélectionnez un événement pour commencer</p>
           </div>
         ) : !scanning ? (
           <div className="text-center w-full max-w-xs">
             <Button
               onClick={() => setScanning(true)}
-              className="w-full h-40 bg-gradient-to-br from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 rounded-3xl flex flex-col items-center justify-center gap-4"
+              className="w-full h-40 bg-primary hover:bg-primary/90 rounded-3xl flex flex-col items-center justify-center gap-4"
               data-testid="start-scan-btn"
             >
               <Camera size={64} className="text-white" />
               <span className="text-xl font-bold text-white">SCANNER</span>
             </Button>
-            <p className="text-gray-500 text-sm mt-4">
+            <p className="text-muted-foreground text-sm mt-4">
               Appuyez pour ouvrir la caméra
             </p>
           </div>
@@ -628,7 +629,7 @@ const StaffScannerPage = () => {
               <Button
                 variant={showManual ? "outline" : "default"}
                 onClick={() => setShowManual(false)}
-                className={!showManual ? "bg-orange-500 text-black" : ""}
+                className={!showManual ? "bg-primary text-white" : ""}
               >
                 <Camera size={18} className="mr-2" />
                 Caméra
@@ -639,7 +640,7 @@ const StaffScannerPage = () => {
                   setShowManual(true);
                   stopCamera();
                 }}
-                className={showManual ? "bg-orange-500 text-black" : ""}
+                className={showManual ? "bg-primary text-white" : ""}
               >
                 <QrCode size={18} className="mr-2" />
                 Manuel
@@ -650,19 +651,19 @@ const StaffScannerPage = () => {
               /* Manual Input */
               <form onSubmit={handleManualSubmit} className="space-y-4">
                 <div className="panel p-6 rounded-2xl">
-                  <p className="text-gray-400 text-sm mb-4">Entrez le code QR manuellement:</p>
+                  <p className="text-muted-foreground text-sm mb-4">Entrez le code QR manuellement:</p>
                   <Input
                     value={manualCode}
                     onChange={(e) => setManualCode(e.target.value)}
                     placeholder="Ex: EVT-abc123..."
-                    className="bg-white/5 border-white/10 text-white text-lg h-14"
+                    className="bg-muted border-border text-foreground text-lg h-14"
                     autoFocus
                     data-testid="manual-qr-input"
                   />
                   <Button
                     type="submit"
                     disabled={processing || !manualCode.trim()}
-                    className="w-full mt-4 h-14 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-bold"
+                    className="w-full mt-4 h-14 bg-primary hover:bg-primary/90 text-white font-bold"
                   >
                     {processing ? <RefreshCw className="animate-spin" size={24} /> : 'Valider'}
                   </Button>
@@ -674,11 +675,11 @@ const StaffScannerPage = () => {
                 {cameraError ? (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <div className="text-center p-4">
-                      <XCircle className="text-red-500 mx-auto mb-2" size={48} />
-                      <p className="text-red-400">{cameraError}</p>
+                      <XCircle className="text-destructive mx-auto mb-2" size={48} />
+                      <p className="text-destructive">{cameraError}</p>
                       <Button
                         onClick={() => setShowManual(true)}
-                        className="mt-4 bg-orange-500"
+                        className="mt-4"
                       >
                         Saisie manuelle
                       </Button>
@@ -696,17 +697,17 @@ const StaffScannerPage = () => {
                     
                     {/* Scan overlay */}
                     <div className="absolute inset-0 pointer-events-none">
-                      <div className="absolute inset-8 border-2 border-orange-500/50 rounded-xl">
-                        <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-orange-500 rounded-tl-xl"></div>
-                        <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-orange-500 rounded-tr-xl"></div>
-                        <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-orange-500 rounded-bl-xl"></div>
-                        <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-orange-500 rounded-br-xl"></div>
+                      <div className="absolute inset-8 border-2 border-warning/30 rounded-xl">
+                        <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-gold rounded-tl-xl"></div>
+                        <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-gold rounded-tr-xl"></div>
+                        <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-gold rounded-bl-xl"></div>
+                        <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-gold rounded-br-xl"></div>
                       </div>
                     </div>
                     
                     {/* Instructions */}
                     <div className="absolute bottom-4 left-0 right-0 text-center">
-                      <p className="text-white text-sm bg-black/50 px-4 py-2 rounded-lg inline-block">
+                      <p className="text-white text-sm bg-black/60 px-4 py-2 rounded-lg inline-block">
                         Placez le QR code dans le cadre
                       </p>
                     </div>
@@ -732,8 +733,8 @@ const StaffScannerPage = () => {
             {/* Processing indicator */}
             {processing && (
               <div className="mt-4 text-center">
-                <RefreshCw className="animate-spin text-orange-500 mx-auto" size={32} />
-                <p className="text-gray-400 mt-2">Vérification...</p>
+                <RefreshCw className="animate-spin text-warning mx-auto" size={32} />
+                <p className="text-muted-foreground mt-2">Vérification...</p>
               </div>
             )}
           </div>
@@ -742,7 +743,7 @@ const StaffScannerPage = () => {
 
       {/* Scan Result Modal */}
       {scanResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+        <div role="alert" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
           <div className={`w-full max-w-sm p-6 rounded-3xl ${getResultStyle().bg} transform transition-all animate-in zoom-in duration-200`}>
             <div className="text-center text-white">
               {(() => {
@@ -768,11 +769,11 @@ const StaffScannerPage = () => {
               )}
               
               {scanResult.details && (
-                <p className="text-white/80 text-sm mt-2">{scanResult.details}</p>
+                <p className="text-white text-sm mt-2">{scanResult.details}</p>
               )}
               
               {scanResult.scanned_by && (
-                <p className="text-white/60 text-xs mt-2">
+                <p className="text-white text-xs mt-2">
                   Par: {scanResult.scanned_by}
                 </p>
               )}

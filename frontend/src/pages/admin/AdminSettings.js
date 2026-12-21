@@ -118,28 +118,28 @@ const AdminSettings = () => {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
+        <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
           Configuration
         </h1>
-        <p className="text-gray-400">Paramètres généraux de la plateforme</p>
+        <p className="text-muted-foreground">Paramètres généraux de la plateforme</p>
       </div>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="panel flex-wrap">
-          <TabsTrigger value="general" className="data-[state=active]:bg-green-500 data-[state=active]:text-black">
+          <TabsTrigger value="general" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             <Settings size={16} className="mr-2" />
             Général
           </TabsTrigger>
-          <TabsTrigger value="categories" className="data-[state=active]:bg-purple-500 data-[state=active]:text-black">
+          <TabsTrigger value="categories" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             <Tag size={16} className="mr-2" />
             Catégories
           </TabsTrigger>
-          <TabsTrigger value="content" className="data-[state=active]:bg-cyan-500 data-[state=active]:text-black">
+          <TabsTrigger value="content" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             <FileText size={16} className="mr-2" />
             Contenu
           </TabsTrigger>
-          <TabsTrigger value="banner" className="data-[state=active]:bg-yellow-500 data-[state=active]:text-black">
+          <TabsTrigger value="banner" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             <Megaphone size={16} className="mr-2" />
             Bannière
           </TabsTrigger>
@@ -148,8 +148,8 @@ const AdminSettings = () => {
         {/* General Settings */}
         <TabsContent value="general" className="space-y-6 mt-6">
           <div className="panel p-6 rounded-xl space-y-6">
-            <h3 className="font-semibold text-lg text-white flex items-center gap-2">
-              <Percent className="text-yellow-400" size={20} />
+            <h3 className="font-semibold text-lg text-foreground flex items-center gap-2">
+              <Percent className="text-warning" size={20} />
               Commission Plateforme
             </h3>
             
@@ -163,21 +163,21 @@ const AdminSettings = () => {
                     min="0"
                     max="50"
                     step="0.5"
-                    className="bg-white/5 border-white/10"
-                    id="commission_rate"
+                    className="bg-muted border-border"
+                    id="commission_rate" aria-label="Taux de commission en pourcentage"
                   />
-                  <Button 
+                  <Button aria-label="Enregistrer" 
                     onClick={() => {
                       const val = document.getElementById('commission_rate').value;
                       saveSettings('commission_rate', val);
                     }}
                     disabled={saving}
-                    className="bg-green-500 hover:bg-green-600 text-black"
+                    className="bg-primary hover:bg-primary/90 text-white"
                   >
                     {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   </Button>
                 </div>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Commission prélevée sur chaque vente de billet
                 </p>
               </div>
@@ -190,21 +190,21 @@ const AdminSettings = () => {
                     defaultValue={settings.min_withdrawal}
                     min="100"
                     step="100"
-                    className="bg-white/5 border-white/10"
-                    id="min_withdrawal"
+                    className="bg-muted border-border"
+                    id="min_withdrawal" aria-label="Retrait minimum en DJF"
                   />
-                  <Button 
+                  <Button aria-label="Enregistrer" 
                     onClick={() => {
                       const val = document.getElementById('min_withdrawal').value;
                       saveSettings('min_withdrawal', val);
                     }}
                     disabled={saving}
-                    className="bg-green-500 hover:bg-green-600 text-black"
+                    className="bg-primary hover:bg-primary/90 text-white"
                   >
                     {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   </Button>
                 </div>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Montant minimum pour une demande de retrait
                 </p>
               </div>
@@ -213,23 +213,23 @@ const AdminSettings = () => {
 
           {/* Quick Stats */}
           <div className="panel p-6 rounded-xl">
-            <h3 className="font-semibold text-lg text-white mb-4">Aperçu des Paramètres</h3>
+            <h3 className="font-semibold text-lg text-foreground mb-4">Aperçu des Paramètres</h3>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-4 rounded-xl bg-white/5">
-                <p className="text-gray-400 text-sm">Commission</p>
-                <p className="font-mono font-bold text-xl text-yellow-400">{settings.commission_rate}%</p>
+              <div className="p-4 rounded-xl bg-muted">
+                <p className="text-muted-foreground text-sm">Commission</p>
+                <p className="font-mono font-bold text-xl text-warning">{settings.commission_rate}%</p>
               </div>
-              <div className="p-4 rounded-xl bg-white/5">
-                <p className="text-gray-400 text-sm">Retrait Min.</p>
-                <p className="font-mono font-bold text-xl text-green-400">{settings.min_withdrawal} DJF</p>
+              <div className="p-4 rounded-xl bg-muted">
+                <p className="text-muted-foreground text-sm">Retrait Min.</p>
+                <p className="font-mono font-bold text-xl text-success">{settings.min_withdrawal} DJF</p>
               </div>
-              <div className="p-4 rounded-xl bg-white/5">
-                <p className="text-gray-400 text-sm">Catégories</p>
-                <p className="font-mono font-bold text-xl text-purple-400">{settings.categories?.length || 0}</p>
+              <div className="p-4 rounded-xl bg-muted">
+                <p className="text-muted-foreground text-sm">Catégories</p>
+                <p className="font-mono font-bold text-xl text-primary">{settings.categories?.length || 0}</p>
               </div>
-              <div className="p-4 rounded-xl bg-white/5">
-                <p className="text-gray-400 text-sm">Bannière</p>
-                <p className={`font-bold text-xl ${settings.banner_active ? 'text-green-400' : 'text-gray-500'}`}>
+              <div className="p-4 rounded-xl bg-muted">
+                <p className="text-muted-foreground text-sm">Bannière</p>
+                <p className={`font-bold text-xl ${settings.banner_active ? 'text-success' : 'text-muted-foreground'}`}>
                   {settings.banner_active ? 'Active' : 'Inactive'}
                 </p>
               </div>
@@ -241,10 +241,10 @@ const AdminSettings = () => {
         <TabsContent value="categories" className="space-y-6 mt-6">
           <div className="panel p-6 rounded-xl">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="font-semibold text-lg text-white">Catégories d'Événements</h3>
+              <h3 className="font-semibold text-lg text-foreground">Catégories d'Événements</h3>
               <Button 
                 onClick={() => setCategoryModal(true)}
-                className="bg-purple-500 hover:bg-purple-600 text-black gap-2"
+                className="bg-primary hover:bg-primary/90 text-white gap-2"
               >
                 <Plus size={18} />
                 Ajouter
@@ -255,7 +255,7 @@ const AdminSettings = () => {
               {settings.categories?.map((cat) => (
                 <div 
                   key={cat.id} 
-                  className="flex items-center justify-between p-4 rounded-xl bg-white/5 group"
+                  className="flex items-center justify-between p-4 rounded-xl bg-muted group"
                 >
                   <div className="flex items-center gap-3">
                     <div 
@@ -265,15 +265,16 @@ const AdminSettings = () => {
                       <Tag size={18} style={{ color: cat.color }} />
                     </div>
                     <div>
-                      <p className="text-white font-medium">{cat.name}</p>
-                      <p className="text-gray-500 text-xs">{cat.id}</p>
+                      <p className="text-foreground font-medium">{cat.name}</p>
+                      <p className="text-muted-foreground text-xs">{cat.id}</p>
                     </div>
                   </div>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => deleteCategory(cat.id)}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity text-red-400 hover:text-red-300"
+                    aria-label={`Supprimer ${cat.name}`}
+                    className="text-destructive hover:text-destructive"
                   >
                     <Trash2 size={16} />
                   </Button>
@@ -286,13 +287,13 @@ const AdminSettings = () => {
         {/* Content */}
         <TabsContent value="content" className="space-y-6 mt-6">
           <div className="panel p-6 rounded-xl">
-            <h3 className="font-semibold text-lg text-white mb-4">Conditions Générales de Vente</h3>
+            <h3 className="font-semibold text-lg text-foreground mb-4">Conditions Générales de Vente</h3>
             <Textarea
               defaultValue={settings.terms_content}
               placeholder="Rédigez vos conditions générales de vente..."
               rows={8}
-              className="bg-white/5 border-white/10"
-              id="terms_content"
+              className="bg-muted border-border"
+              id="terms_content" aria-label="Conditions de vente"
             />
             <Button 
               onClick={() => {
@@ -300,7 +301,7 @@ const AdminSettings = () => {
                 saveSettings('terms_content', val);
               }}
               disabled={saving}
-              className="mt-4 bg-green-500 hover:bg-green-600 text-black"
+              className="mt-4 bg-primary hover:bg-primary/90 text-white"
             >
               {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save size={16} className="mr-2" />}
               Enregistrer
@@ -308,13 +309,13 @@ const AdminSettings = () => {
           </div>
 
           <div className="panel p-6 rounded-xl">
-            <h3 className="font-semibold text-lg text-white mb-4">Mentions Légales</h3>
+            <h3 className="font-semibold text-lg text-foreground mb-4">Mentions Légales</h3>
             <Textarea
               defaultValue={settings.legal_content}
               placeholder="Rédigez vos mentions légales..."
               rows={8}
-              className="bg-white/5 border-white/10"
-              id="legal_content"
+              className="bg-muted border-border"
+              id="legal_content" aria-label="Mentions légales"
             />
             <Button 
               onClick={() => {
@@ -322,7 +323,7 @@ const AdminSettings = () => {
                 saveSettings('legal_content', val);
               }}
               disabled={saving}
-              className="mt-4 bg-green-500 hover:bg-green-600 text-black"
+              className="mt-4 bg-primary hover:bg-primary/90 text-white"
             >
               {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save size={16} className="mr-2" />}
               Enregistrer
@@ -335,12 +336,13 @@ const AdminSettings = () => {
           <div className="panel p-6 rounded-xl">
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h3 className="font-semibold text-lg text-white">Bannière d'Annonce</h3>
-                <p className="text-gray-400 text-sm">Afficher un message sur toutes les pages</p>
+                <h3 className="font-semibold text-lg text-foreground">Bannière d'Annonce</h3>
+                <p className="text-muted-foreground text-sm">Afficher un message sur toutes les pages</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-gray-400 text-sm">{settings.banner_active ? 'Active' : 'Inactive'}</span>
+                <span className="text-muted-foreground text-sm">{settings.banner_active ? 'Active' : 'Inactive'}</span>
                 <Switch
+ aria-label="Afficher la bannière"
                   checked={settings.banner_active}
                   onCheckedChange={(checked) => saveSettings('banner_active', checked)}
                 />
@@ -352,8 +354,8 @@ const AdminSettings = () => {
               <Input
                 defaultValue={settings.banner_text}
                 placeholder="Ex: Nouveaux événements disponibles ! Profitez de -20% avec le code PROMO20"
-                className="bg-white/5 border-white/10 mt-2"
-                id="banner_text"
+                className="bg-muted border-border mt-2"
+                id="banner_text" aria-label="Texte de la bannière"
               />
               <Button 
                 onClick={() => {
@@ -361,7 +363,7 @@ const AdminSettings = () => {
                   saveSettings('banner_text', val);
                 }}
                 disabled={saving}
-                className="mt-4 bg-green-500 hover:bg-green-600 text-black"
+                className="mt-4 bg-primary hover:bg-primary/90 text-white"
               >
                 {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save size={16} className="mr-2" />}
                 Enregistrer
@@ -369,8 +371,8 @@ const AdminSettings = () => {
             </div>
 
             {settings.banner_active && settings.banner_text && (
-              <div className="mt-6 p-4 rounded-xl bg-gradient-to-r from-green-500/20 to-cyan-500/20 border border-green-500/30">
-                <p className="text-sm text-white">
+              <div className="mt-6 p-4 rounded-xl bg-accent border border-primary/30">
+                <p className="text-sm text-foreground">
                   <strong>Aperçu:</strong> {settings.banner_text}
                 </p>
               </div>
@@ -383,7 +385,7 @@ const AdminSettings = () => {
       <Dialog open={categoryModal} onOpenChange={setCategoryModal}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-unbounded">Nouvelle Catégorie</DialogTitle>
+            <DialogTitle className="font-display">Nouvelle Catégorie</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-4">
             <div>
@@ -406,7 +408,7 @@ const AdminSettings = () => {
                 <Input
                   value={newCategory.color}
                   onChange={(e) => setNewCategory({ ...newCategory, color: e.target.value })}
-                  placeholder="#30D158"
+                  placeholder="#1746A2"
                   className="flex-1"
                 />
               </div>
@@ -418,7 +420,7 @@ const AdminSettings = () => {
               <Button 
                 onClick={addCategory}
                 disabled={saving || !newCategory.name}
-                className="bg-purple-500 hover:bg-purple-600 text-black"
+                className="bg-primary hover:bg-primary/90 text-white"
               >
                 {saving ? <Loader2 className="animate-spin" size={16} /> : 'Ajouter'}
               </Button>

@@ -113,11 +113,16 @@ const AdminUsers = () => {
   const getRoleBadge = (role) => {
     switch (role) {
       case 'admin':
-        return <span className="px-2 py-1 rounded-full bg-red-500/20 text-red-400 text-xs font-medium">Admin</span>;
+        return <span className="px-2 py-1 rounded-full bg-destructive/10 text-destructive text-xs font-medium">Admin</span>;
       case 'organizer':
-        return <span className="px-2 py-1 rounded-full bg-purple-500/20 text-purple-400 text-xs font-medium">Organisateur</span>;
+        return <span className="px-2 py-1 rounded-full bg-accent text-primary text-xs font-medium">Organisateur</span>;
+      case 'ferry_organizer':
+      case 'train_organizer':
+        return <span className="px-2 py-1 rounded-full bg-accent text-primary text-xs font-medium">{role === 'ferry_organizer' ? 'Ferry' : 'Train'}</span>;
+      case 'guest':
+        return <span className="px-2 py-1 rounded-full bg-secondary text-muted-foreground text-xs font-medium">Sans compte</span>;
       default:
-        return <span className="px-2 py-1 rounded-full bg-green-500/20 text-green-400 text-xs font-medium">Client</span>;
+        return <span className="px-2 py-1 rounded-full bg-accent text-success text-xs font-medium">Client</span>;
     }
   };
 
@@ -125,37 +130,38 @@ const AdminUsers = () => {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
-          Gestion des Utilisateurs
+        <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
+          Utilisateurs
         </h1>
-        <p className="text-gray-400">Organisateurs et acheteurs de la plateforme</p>
+        <p className="text-muted-foreground">Organisateurs et acheteurs de la plateforme</p>
       </div>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="panel">
-          <TabsTrigger value="all" className="data-[state=active]:bg-green-500 data-[state=active]:text-black">
+          <TabsTrigger value="all" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             Tous
           </TabsTrigger>
-          <TabsTrigger value="organizer" className="data-[state=active]:bg-purple-500 data-[state=active]:text-black">
+          <TabsTrigger value="organizer" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             <Building size={16} className="mr-2" />
             Organisateurs
           </TabsTrigger>
-          <TabsTrigger value="user" className="data-[state=active]:bg-cyan-500 data-[state=active]:text-black">
+          <TabsTrigger value="user" className="data-[state=active]:bg-primary data-[state=active]:text-white">
             <User size={16} className="mr-2" />
             Clients
           </TabsTrigger>
         </TabsList>
+        <TabsContent value={activeTab} className="hidden" />
       </Tabs>
 
       {/* Search */}
       <div className="relative">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={20} />
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Rechercher par nom, email, téléphone..."
-          className="pl-12 bg-white/5 border-white/10"
+          className="pl-12 bg-muted border-border"
           data-testid="search-users"
         />
       </div>
@@ -163,24 +169,24 @@ const AdminUsers = () => {
       {/* Stats Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="panel p-4 rounded-xl">
-          <p className="text-gray-400 text-sm">Total Utilisateurs</p>
-          <p className="font-mono font-bold text-xl text-white">{users.length}</p>
+          <p className="text-muted-foreground text-sm">Utilisateurs</p>
+          <p className="font-mono font-bold text-xl text-foreground">{users.length}</p>
         </div>
         <div className="panel p-4 rounded-xl">
-          <p className="text-gray-400 text-sm">Organisateurs</p>
-          <p className="font-mono font-bold text-xl text-purple-400">
+          <p className="text-muted-foreground text-sm">Organisateurs</p>
+          <p className="font-mono font-bold text-xl text-primary">
             {users.filter(u => u.role === 'organizer').length}
           </p>
         </div>
         <div className="panel p-4 rounded-xl">
-          <p className="text-gray-400 text-sm">Clients</p>
-          <p className="font-mono font-bold text-xl text-cyan-400">
+          <p className="text-muted-foreground text-sm">Clients</p>
+          <p className="font-mono font-bold text-xl text-primary">
             {users.filter(u => u.role === 'user').length}
           </p>
         </div>
         <div className="panel p-4 rounded-xl">
-          <p className="text-gray-400 text-sm">Achats Totaux</p>
-          <p className="font-mono font-bold text-xl text-green-400">
+          <p className="text-muted-foreground text-sm">Total des achats</p>
+          <p className="font-mono font-bold text-xl text-success">
             {formatPrice(users.reduce((sum, u) => sum + (u.total_spent || 0), 0))}
           </p>
         </div>
@@ -195,44 +201,47 @@ const AdminUsers = () => {
         </div>
       ) : filteredUsers.length === 0 ? (
         <div className="panel p-12 rounded-xl text-center">
-          <Users className="mx-auto text-gray-500 mb-4" size={48} />
-          <p className="text-gray-400">Aucun utilisateur trouvé</p>
+          <Users className="mx-auto text-muted-foreground mb-4" size={48} />
+          <p className="text-muted-foreground">Aucun utilisateur trouvé</p>
         </div>
       ) : (
         <div className="space-y-3">
           {filteredUsers.map((user) => (
             <div
               key={user.id}
+              role="button"
+              tabIndex={0}
               onClick={() => handleUserClick(user)}
-              className="panel p-4 rounded-xl flex items-center gap-4 cursor-pointer hover:border-white/20 transition-all"
+              onKeyDown={(event) => event.key === 'Enter' && handleUserClick(user)}
+              className="panel p-4 rounded-xl flex items-center gap-4 cursor-pointer hover:border-border transition-all"
               data-testid={`user-row-${user.id}`}
             >
               <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${
                 user.role === 'organizer' 
-                  ? 'bg-gradient-to-br from-purple-500/20 to-pink-500/20' 
-                  : 'bg-gradient-to-br from-cyan-500/20 to-blue-500/20'
+                  ? 'bg-accent'
+                  : 'bg-accent'
               }`}>
                 {user.role === 'organizer' ? (
-                  <Building className="text-purple-400" size={24} />
+                  <Building className="text-primary" size={24} />
                 ) : (
-                  <User className="text-cyan-400" size={24} />
+                  <User className="text-primary" size={24} />
                 )}
               </div>
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
-                  <h3 className="font-semibold text-white truncate">{user.full_name}</h3>
+                  <h3 className="font-semibold text-foreground truncate">{user.full_name}</h3>
                   {getRoleBadge(user.role)}
                   {user.custom_commission !== undefined && (
-                    <span className="px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-400 text-xs">
+                    <span className="px-2 py-0.5 rounded-full bg-warning/10 text-warning text-xs">
                       {user.custom_commission}% commission
                     </span>
                   )}
                 </div>
                 {user.company_name && (
-                  <p className="text-purple-400 text-sm">{user.company_name}</p>
+                  <p className="text-primary text-sm">{user.company_name}</p>
                 )}
-                <div className="flex items-center gap-4 text-gray-500 text-sm">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 break-all text-muted-foreground text-sm">
                   {user.email && (
                     <span className="flex items-center gap-1">
                       <Mail size={12} />
@@ -250,16 +259,16 @@ const AdminUsers = () => {
 
               <div className="hidden md:flex items-center gap-6">
                 <div className="text-center">
-                  <p className="text-gray-500 text-xs">Achats</p>
-                  <p className="font-mono text-white">{user.tickets_purchased || 0}</p>
+                  <p className="text-muted-foreground text-xs">Achats</p>
+                  <p className="font-mono text-foreground">{user.tickets_purchased || 0}</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-gray-500 text-xs">Dépensé</p>
-                  <p className="font-mono text-green-400">{formatPrice(user.total_spent || 0)}</p>
+                  <p className="text-muted-foreground text-xs">Dépensé</p>
+                  <p className="font-mono text-success">{formatPrice(user.total_spent || 0)}</p>
                 </div>
               </div>
 
-              <ChevronRight className="text-gray-500" size={20} />
+              <ChevronRight className="text-muted-foreground" size={20} />
             </div>
           ))}
         </div>
@@ -269,11 +278,11 @@ const AdminUsers = () => {
       <Dialog open={!!selectedUser} onOpenChange={() => setSelectedUser(null)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="font-unbounded flex items-center gap-3">
+            <DialogTitle className="font-display flex items-center gap-3">
               {selectedUser?.role === 'organizer' ? (
-                <Building className="text-purple-400" size={24} />
+                <Building className="text-primary" size={24} />
               ) : (
-                <User className="text-cyan-400" size={24} />
+                <User className="text-primary" size={24} />
               )}
               {selectedUser?.full_name}
             </DialogTitle>
@@ -289,36 +298,36 @@ const AdminUsers = () => {
               {/* User Info */}
               <div className="panel p-4 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-400">Rôle</span>
+                  <span className="text-muted-foreground">Rôle</span>
                   {getRoleBadge(userDetail.role)}
                 </div>
                 {userDetail.email && (
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-400">Email</span>
-                    <a href={`mailto:${userDetail.email}`} className="text-green-400 hover:underline">
+                    <span className="text-muted-foreground">Email</span>
+                    <a href={`mailto:${userDetail.email}`} className="text-success hover:underline">
                       {userDetail.email}
                     </a>
                   </div>
                 )}
                 {userDetail.phone && (
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-400">Téléphone</span>
-                    <a href={`tel:${userDetail.phone}`} className="text-green-400 hover:underline">
+                    <span className="text-muted-foreground">Téléphone</span>
+                    <a href={`tel:${userDetail.phone}`} className="text-success hover:underline">
                       {userDetail.phone}
                     </a>
                   </div>
                 )}
                 {userDetail.company_name && (
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-400">Entreprise</span>
-                    <span className="text-white">{userDetail.company_name}</span>
+                    <span className="text-muted-foreground">Entreprise</span>
+                    <span className="text-foreground">{userDetail.company_name}</span>
                   </div>
                 )}
                 {userDetail.role === 'organizer' && (
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-400">Commission</span>
+                    <span className="text-muted-foreground">Commission</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-yellow-400 font-mono">
+                      <span className="text-warning font-mono">
                         {userDetail.custom_commission ?? 8}%
                       </span>
                       <Button 
@@ -340,20 +349,20 @@ const AdminUsers = () => {
               {/* Purchase History */}
               {userDetail.purchase_history?.length > 0 && (
                 <div>
-                  <h4 className="text-white font-semibold mb-3 flex items-center gap-2">
+                  <h4 className="text-foreground font-semibold mb-3 flex items-center gap-2">
                     <History size={18} />
-                    Historique des Achats ({userDetail.purchase_history.length})
+                    Achats ({userDetail.purchase_history.length})
                   </h4>
                   <div className="space-y-2 max-h-60 overflow-y-auto">
                     {userDetail.purchase_history.map((ticket) => (
                       <div key={ticket.id} className="panel p-3 rounded-lg flex items-center justify-between">
                         <div>
-                          <p className="text-white text-sm">{ticket.event_title}</p>
-                          <p className="text-gray-500 text-xs">{ticket.event_date} • {ticket.ticket_type}</p>
+                          <p className="text-foreground text-sm">{ticket.event_title}</p>
+                          <p className="text-muted-foreground text-xs">{ticket.event_date} • {ticket.ticket_type}</p>
                         </div>
                         <div className="text-right">
-                          <p className="font-mono text-green-400 text-sm">{formatPrice(ticket.price)}</p>
-                          <p className={`text-xs ${ticket.status === 'used' ? 'text-gray-500' : 'text-cyan-400'}`}>
+                          <p className="font-mono text-success text-sm">{formatPrice(ticket.price)}</p>
+                          <p className={`text-xs ${ticket.status === 'used' ? 'text-muted-foreground' : 'text-primary'}`}>
                             {ticket.status === 'used' ? 'Utilisé' : 'Valide'}
                           </p>
                         </div>
@@ -366,7 +375,7 @@ const AdminUsers = () => {
               {/* Events (for organizers) */}
               {userDetail.events?.length > 0 && (
                 <div>
-                  <h4 className="text-white font-semibold mb-3 flex items-center gap-2">
+                  <h4 className="text-foreground font-semibold mb-3 flex items-center gap-2">
                     <Ticket size={18} />
                     Événements Créés ({userDetail.events.length})
                   </h4>
@@ -374,13 +383,13 @@ const AdminUsers = () => {
                     {userDetail.events.map((event) => (
                       <div key={event.id} className="panel p-3 rounded-lg flex items-center justify-between">
                         <div>
-                          <p className="text-white text-sm">{event.title}</p>
-                          <p className="text-gray-500 text-xs">{event.date} • {event.venue}</p>
+                          <p className="text-foreground text-sm">{event.title}</p>
+                          <p className="text-muted-foreground text-xs">{event.date} • {event.venue}</p>
                         </div>
                         <span className={`px-2 py-1 rounded-full text-xs ${
-                          event.status === 'approved' ? 'bg-green-500/20 text-green-400' :
-                          event.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400' :
-                          'bg-red-500/20 text-red-400'
+                          event.status === 'approved' ? 'bg-accent text-success' :
+                          event.status === 'pending' ? 'bg-warning/10 text-warning' :
+                          'bg-destructive/10 text-destructive'
                         }`}>
                           {event.status || 'approved'}
                         </span>
@@ -391,7 +400,7 @@ const AdminUsers = () => {
               )}
 
               {/* Actions */}
-              <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
+              <div className="flex justify-end gap-3 pt-4 border-t border-border">
                 {userDetail.email && (
                   <Button variant="outline" asChild>
                     <a href={`mailto:${userDetail.email}`}>
@@ -418,11 +427,11 @@ const AdminUsers = () => {
       <Dialog open={!!commissionModal} onOpenChange={() => setCommissionModal(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="font-unbounded">Commission Personnalisée</DialogTitle>
+            <DialogTitle className="font-display">Commission Personnalisée</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-4">
-            <p className="text-gray-400 text-sm">
-              Définir un taux de commission spécial pour <span className="text-white">{commissionModal?.full_name}</span>
+            <p className="text-muted-foreground text-sm">
+              Définir un taux de commission spécial pour <span className="text-foreground">{commissionModal?.full_name}</span>
             </p>
             <div>
               <Label>Taux de commission (%)</Label>
@@ -434,7 +443,7 @@ const AdminUsers = () => {
                 max="50"
                 step="0.5"
               />
-              <p className="text-xs text-gray-500 mt-1">Taux standard: 8%</p>
+              <p className="text-xs text-muted-foreground mt-1">Sans taux propre, le taux général des réglages s’applique.</p>
             </div>
             <div className="flex justify-end gap-3">
               <Button variant="outline" onClick={() => setCommissionModal(null)}>
@@ -443,7 +452,7 @@ const AdminUsers = () => {
               <Button 
                 onClick={saveCommission} 
                 disabled={savingCommission}
-                className="bg-green-500 hover:bg-green-600 text-black"
+                className="bg-primary hover:bg-primary/90 text-white"
               >
                 {savingCommission ? <Loader2 className="animate-spin" size={16} /> : 'Enregistrer'}
               </Button>

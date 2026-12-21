@@ -77,36 +77,36 @@ const OrganizerDashboard = () => {
 
   const statCards = [
     {
-      title: 'Billets Vendus',
+      title: 'Billets vendus',
       value: stats.total_tickets_sold,
       subtitle: `sur ${stats.total_tickets_available} disponibles`,
       icon: Ticket,
-      color: 'text-cyan-400',
-      bgColor: 'bg-cyan-500/20',
+      color: 'text-primary',
+      bgColor: 'bg-accent',
     },
     {
-      title: 'Chiffre d\'Affaires',
+      title: 'Chiffre d\'affaires',
       value: formatPrice(stats.total_revenue),
       subtitle: 'Total généré',
       icon: DollarSign,
-      color: 'text-green-400',
-      bgColor: 'bg-green-500/20',
+      color: 'text-success',
+      bgColor: 'bg-accent',
     },
     {
-      title: 'Billets Restants',
+      title: 'Billets restants',
       value: ticketsRemaining,
       subtitle: 'À vendre',
       icon: Calendar,
-      color: 'text-purple-400',
-      bgColor: 'bg-purple-500/20',
+      color: 'text-primary',
+      bgColor: 'bg-accent',
     },
     {
-      title: 'Solde Net',
+      title: 'Net estimé',
       value: formatPrice(stats.net_revenue),
-      subtitle: 'Après commission 8%',
+      subtitle: `Après commission de ${stats.commission_rate} %`,
       icon: Wallet,
-      color: 'text-yellow-400',
-      bgColor: 'bg-yellow-500/20',
+      color: 'text-warning',
+      bgColor: 'bg-warning/10',
     },
   ];
 
@@ -116,10 +116,10 @@ const OrganizerDashboard = () => {
     <div className="space-y-8">
       {/* Header */}
       <div>
-        <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
-          Tableau de Bord
+        <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
+          Vue d'ensemble
         </h1>
-        <p className="text-gray-400">Vue d'ensemble de vos ventes en temps réel</p>
+        <p className="text-muted-foreground">Vos ventes en temps réel</p>
       </div>
 
       {/* KPI Cards */}
@@ -131,9 +131,9 @@ const OrganizerDashboard = () => {
                 <stat.icon className={stat.color} size={22} />
               </div>
             </div>
-            <p className="text-gray-400 text-sm mb-1">{stat.title}</p>
-            <p className="font-mono font-bold text-xl text-white">{stat.value}</p>
-            <p className="text-gray-500 text-xs mt-1">{stat.subtitle}</p>
+            <p className="text-muted-foreground text-sm mb-1">{stat.title}</p>
+            <p className="font-mono font-bold text-xl text-foreground">{stat.value}</p>
+            <p className="text-muted-foreground text-xs mt-1">{stat.subtitle}</p>
           </div>
         ))}
       </div>
@@ -142,17 +142,17 @@ const OrganizerDashboard = () => {
       <div className="panel p-6 rounded-xl">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h3 className="font-unbounded font-semibold text-lg text-white">
-              Courbe des Ventes
+            <h3 className="font-display font-semibold text-lg text-foreground">
+              Ventes par jour
             </h3>
-            <p className="text-gray-500 text-sm">Évolution sur les {chartPeriod} derniers jours</p>
+            <p className="text-muted-foreground text-sm">Évolution sur les {chartPeriod} derniers jours</p>
           </div>
           <div className="flex gap-2">
             <Button
               variant={chartPeriod === 7 ? "default" : "outline"}
               size="sm"
               onClick={() => setChartPeriod(7)}
-              className={chartPeriod === 7 ? "bg-green-500 text-black" : ""}
+              className={chartPeriod === 7 ? "bg-primary text-white" : ""}
             >
               7 jours
             </Button>
@@ -160,7 +160,7 @@ const OrganizerDashboard = () => {
               variant={chartPeriod === 30 ? "default" : "outline"}
               size="sm"
               onClick={() => setChartPeriod(30)}
-              className={chartPeriod === 30 ? "bg-green-500 text-black" : ""}
+              className={chartPeriod === 30 ? "bg-primary text-white" : ""}
             >
               30 jours
             </Button>
@@ -170,9 +170,9 @@ const OrganizerDashboard = () => {
         {chartData && chartData.data.length > 0 ? (
           <div className="relative">
             {/* Chart Container */}
-            <div className="h-[220px] border-b border-l border-white/10 pl-12 pb-8 relative">
+            <div className="h-[220px] border-b border-l border-border pl-12 pb-8 relative">
               {/* Y-axis labels */}
-              <div className="absolute left-0 top-0 bottom-8 flex flex-col justify-between text-xs text-gray-500">
+              <div className="absolute left-0 top-0 bottom-8 flex flex-col justify-between text-xs text-muted-foreground">
                 <span>{formatShortPrice(maxRevenue)}</span>
                 <span>{formatShortPrice(maxRevenue / 2)}</span>
                 <span>0</span>
@@ -187,12 +187,12 @@ const OrganizerDashboard = () => {
                 {/* Gradient definitions */}
                 <defs>
                   <linearGradient id="lineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#30D158" />
-                    <stop offset="100%" stopColor="#22D3EE" />
+                    <stop offset="0%" stopColor="#1746A2" />
+                    <stop offset="100%" stopColor="#2864D8" />
                   </linearGradient>
                   <linearGradient id="areaGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#30D158" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="#30D158" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#1746A2" stopOpacity="0.3" />
+                    <stop offset="100%" stopColor="#1746A2" stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
@@ -231,8 +231,8 @@ const OrganizerDashboard = () => {
                         cx={x}
                         cy={y}
                         r="6"
-                        fill="#0A0A0F"
-                        stroke="#30D158"
+                        fill="#FFFFFF"
+                        stroke="#1746A2"
                         strokeWidth="2"
                         vectorEffect="non-scaling-stroke"
                       />
@@ -243,7 +243,7 @@ const OrganizerDashboard = () => {
               </svg>
 
               {/* X-axis labels */}
-              <div className="absolute bottom-0 left-12 right-0 flex justify-between text-xs text-gray-500 transform translate-y-6">
+              <div className="absolute bottom-0 left-12 right-0 flex justify-between text-xs text-muted-foreground transform translate-y-6">
                 {chartData.data.filter((_, i) => {
                   const step = chartPeriod === 7 ? 1 : Math.ceil(chartData.data.length / 6);
                   return i % step === 0 || i === chartData.data.length - 1;
@@ -256,19 +256,19 @@ const OrganizerDashboard = () => {
             {/* Chart Legend */}
             <div className="flex items-center justify-center gap-6 mt-8 text-sm">
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-green-400"></div>
-                <span className="text-gray-400">Revenus</span>
+                <div className="w-3 h-3 rounded-full bg-success"></div>
+                <span className="text-muted-foreground">Revenus</span>
               </div>
               <div className="flex items-center gap-2">
-                <Users size={14} className="text-cyan-400" />
-                <span className="text-gray-400">
+                <Users size={14} className="text-primary" />
+                <span className="text-muted-foreground">
                   {chartData.data.reduce((sum, d) => sum + d.tickets, 0)} billets cette période
                 </span>
               </div>
             </div>
           </div>
         ) : (
-          <div className="h-[200px] flex items-center justify-center text-gray-500">
+          <div className="h-[200px] flex items-center justify-center text-muted-foreground">
             Aucune donnée de ventes pour cette période
           </div>
         )}
@@ -276,34 +276,34 @@ const OrganizerDashboard = () => {
 
       {/* Events Progress */}
       <div className="panel p-6 rounded-xl">
-        <h3 className="font-unbounded font-semibold text-lg text-white mb-6">
+        <h3 className="font-display font-semibold text-lg text-foreground mb-6">
           Progression des Ventes par Événement
         </h3>
         <div className="space-y-4">
           {stats.events?.length > 0 ? (
             stats.events.map((event) => (
-              <div key={event.id} className="p-4 rounded-xl bg-white/5">
+              <div key={event.id} className="p-4 rounded-xl bg-muted">
                 <div className="flex items-center justify-between mb-2">
                   <div>
-                    <p className="text-white font-medium">{event.title}</p>
-                    <p className="text-gray-500 text-sm">{event.date}</p>
+                    <p className="text-foreground font-medium">{event.title}</p>
+                    <p className="text-muted-foreground text-sm">{event.date}</p>
                   </div>
                   <div className="text-right">
-                    <p className="font-mono font-bold text-green-400">{formatPrice(event.revenue)}</p>
-                    <p className="text-gray-500 text-sm">{event.sold} / {event.total} vendus</p>
+                    <p className="font-mono font-bold text-success">{formatPrice(event.revenue)}</p>
+                    <p className="text-muted-foreground text-sm">{event.sold} / {event.total} vendus</p>
                   </div>
                 </div>
-                <div className="w-full bg-white/10 rounded-full h-3">
+                <div className="w-full bg-muted rounded-full h-3">
                   <div 
-                    className="bg-gradient-to-r from-green-500 to-cyan-500 h-3 rounded-full transition-all duration-500"
+                    className="bg-primary h-3 rounded-full transition-all duration-500"
                     style={{ width: `${event.percentage}%` }}
                   />
                 </div>
-                <p className="text-right text-xs text-gray-500 mt-1">{event.percentage}%</p>
+                <p className="text-right text-xs text-muted-foreground mt-1">{event.percentage}%</p>
               </div>
             ))
           ) : (
-            <div className="text-center py-8 text-gray-500">
+            <div className="text-center py-8 text-muted-foreground">
               Aucun événement. Créez votre premier événement!
             </div>
           )}
@@ -313,22 +313,22 @@ const OrganizerDashboard = () => {
       {/* Promo Codes Stats */}
       {stats.promo_codes?.length > 0 && (
         <div className="panel p-6 rounded-xl">
-          <h3 className="font-unbounded font-semibold text-lg text-white mb-6">
+          <h3 className="font-display font-semibold text-lg text-foreground mb-6">
             Performance des Codes Promo
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="text-left text-gray-500 text-sm">
+                <tr className="text-left text-muted-foreground text-sm">
                   <th className="pb-3">Code</th>
                   <th className="pb-3">Utilisations</th>
                   <th className="pb-3">Ventes Générées</th>
                 </tr>
               </thead>
-              <tbody className="text-white">
+              <tbody className="text-foreground">
                 {stats.promo_codes.map((promo, index) => (
-                  <tr key={index} className="border-t border-white/10">
-                    <td className="py-3 font-mono text-green-400">{promo.code}</td>
+                  <tr key={index} className="border-t border-border">
+                    <td className="py-3 font-mono text-success">{promo.code}</td>
                     <td className="py-3">{promo.uses} / {promo.max_uses}</td>
                     <td className="py-3 font-mono">{formatPrice(promo.total_sales)}</td>
                   </tr>

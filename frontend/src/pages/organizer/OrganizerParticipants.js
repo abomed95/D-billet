@@ -113,13 +113,13 @@ const OrganizerParticipants = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl text-white">Liste des Participants</h1>
-          <p className="text-gray-400">{total} participant(s) au total</p>
+          <h1 className="font-display font-bold text-2xl text-foreground">Participants</h1>
+          <p className="text-muted-foreground">{total} participant(s) au total</p>
         </div>
         <Button 
           onClick={handleExport} 
           disabled={exporting || participants.length === 0}
-          className="bg-green-500 hover:bg-green-600 text-black gap-2"
+          className="bg-primary hover:bg-primary/90 text-white gap-2"
           data-testid="export-btn"
         >
           <Download size={18} />
@@ -132,12 +132,12 @@ const OrganizerParticipants = () => {
         <div className="flex flex-col sm:flex-row gap-4">
           {/* Search */}
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={20} />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher par nom, email, téléphone..."
-              className="pl-10 bg-white/5 border-white/10 text-white"
+              className="pl-10 bg-muted border-border text-foreground"
               data-testid="search-input"
             />
           </div>
@@ -145,8 +145,8 @@ const OrganizerParticipants = () => {
           {/* Event Filter */}
           <div className="w-full sm:w-64">
             <Select value={selectedEvent} onValueChange={setSelectedEvent}>
-              <SelectTrigger className="bg-white/5 border-white/10">
-                <Filter size={16} className="mr-2 text-gray-400" />
+              <SelectTrigger aria-label="Filtrer par événement" className="bg-muted border-border">
+                <Filter size={16} className="mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Tous les événements" />
               </SelectTrigger>
               <SelectContent>
@@ -171,9 +171,9 @@ const OrganizerParticipants = () => {
         </div>
       ) : participants.length === 0 ? (
         <div className="panel p-12 rounded-xl text-center">
-          <Users className="mx-auto text-gray-500 mb-4" size={48} />
-          <p className="text-gray-400 text-lg">Aucun participant trouvé</p>
-          <p className="text-gray-500 text-sm mt-2">
+          <Users className="mx-auto text-muted-foreground mb-4" size={48} />
+          <p className="text-muted-foreground text-lg">Aucun participant trouvé</p>
+          <p className="text-muted-foreground text-sm mt-2">
             {search ? 'Essayez une autre recherche' : 'Les acheteurs apparaîtront ici'}
           </p>
         </div>
@@ -188,12 +188,12 @@ const OrganizerParticipants = () => {
               <div className="flex flex-col md:flex-row md:items-center gap-4">
                 {/* Avatar & Name */}
                 <div className="flex items-center gap-3 flex-1">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-green-500 to-cyan-500 flex items-center justify-center text-black font-bold text-lg">
+                  <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center text-white font-bold text-lg">
                     {participant.buyer_name.charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <p className="text-white font-medium">{participant.buyer_name}</p>
-                    <div className="flex items-center gap-3 text-sm text-gray-400">
+                    <p className="text-foreground font-medium">{participant.buyer_name}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 break-all text-sm text-muted-foreground">
                       {participant.buyer_email && (
                         <span className="flex items-center gap-1">
                           <Mail size={12} />
@@ -212,25 +212,25 @@ const OrganizerParticipants = () => {
 
                 {/* Event Info */}
                 <div className="flex-1">
-                  <p className="text-gray-300 text-sm">{participant.event_title}</p>
-                  <p className="text-gray-500 text-xs">{participant.event_date}</p>
+                  <p className="text-foreground/80 text-sm">{participant.event_title}</p>
+                  <p className="text-muted-foreground text-xs">{participant.event_date}</p>
                 </div>
 
                 {/* Ticket Info */}
                 <div className="flex items-center gap-4">
                   <div className="text-right">
                     <div className="flex items-center gap-2">
-                      <Ticket size={14} className="text-cyan-400" />
-                      <span className="text-white text-sm">{participant.ticket_type}</span>
+                      <Ticket size={14} className="text-primary" />
+                      <span className="text-foreground text-sm">{participant.ticket_type}</span>
                     </div>
-                    <p className="text-green-400 font-mono text-sm">{formatPrice(participant.price)}</p>
+                    <p className="text-success font-mono text-sm">{formatPrice(participant.price)}</p>
                   </div>
                   
                   {/* Status Badge */}
                   <div className={`px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1
-                    ${participant.status === 'used' 
-                      ? 'bg-gray-500/20 text-gray-400' 
-                      : 'bg-green-500/20 text-green-400'}`}
+ ${participant.status === 'used' 
+                      ? 'bg-secondary text-muted-foreground' 
+                      : 'bg-accent text-success'}`}
                   >
                     {participant.status === 'used' ? (
                       <>
@@ -249,7 +249,7 @@ const OrganizerParticipants = () => {
 
               {/* ID Document (for transport) */}
               {participant.passenger_id && (
-                <div className="mt-3 pt-3 border-t border-white/10 text-xs text-gray-500">
+                <div className="mt-3 pt-3 border-t border-border text-xs text-muted-foreground">
                   ID Document: {participant.passenger_id}
                 </div>
               )}
@@ -263,18 +263,18 @@ const OrganizerParticipants = () => {
         <div className="panel p-4 rounded-xl">
           <div className="flex flex-wrap gap-6 text-sm">
             <div>
-              <span className="text-gray-500">Total affiché:</span>
-              <span className="text-white ml-2 font-mono">{participants.length}</span>
+              <span className="text-muted-foreground">Total affiché:</span>
+              <span className="text-foreground ml-2 font-mono">{participants.length}</span>
             </div>
             <div>
-              <span className="text-gray-500">Billets utilisés:</span>
-              <span className="text-white ml-2 font-mono">
+              <span className="text-muted-foreground">Billets utilisés:</span>
+              <span className="text-foreground ml-2 font-mono">
                 {participants.filter(p => p.status === 'used').length}
               </span>
             </div>
             <div>
-              <span className="text-gray-500">Billets valides:</span>
-              <span className="text-green-400 ml-2 font-mono">
+              <span className="text-muted-foreground">Billets valides:</span>
+              <span className="text-success ml-2 font-mono">
                 {participants.filter(p => p.status === 'valid').length}
               </span>
             </div>

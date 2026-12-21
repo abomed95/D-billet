@@ -69,7 +69,7 @@ const AdminTransactions = () => {
       case 'cacbank':
         return <img src="/images/cac-bank-logo.webp" alt="CAC Bank" className="w-6 h-6 object-contain" />;
       default:
-        return <CreditCard size={18} className="text-gray-400" />;
+        return <CreditCard size={18} className="text-muted-foreground" />;
     }
   };
 
@@ -106,7 +106,12 @@ const AdminTransactions = () => {
       t.status
     ]);
     
-    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    // Names are typed by customers: quote them, and defuse spreadsheet formulas.
+    const cell = (value) => {
+      const text = String(value ?? '');
+      return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+    };
+    const csv = '\ufeff' + [headers, ...rows].map(row => row.map(cell).join(';')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -120,12 +125,12 @@ const AdminTransactions = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
-            Finances & Transactions
+          <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
+            Ventes
           </h1>
-          <p className="text-gray-400">Historique de tous les paiements de la plateforme</p>
+          <p className="text-muted-foreground">Tous les billets vendus sur la plateforme</p>
         </div>
-        <Button onClick={exportCSV} className="bg-green-500 hover:bg-green-600 text-black gap-2">
+        <Button onClick={exportCSV} className="bg-primary hover:bg-primary/90 text-white gap-2">
           <Download size={18} />
           Exporter CSV
         </Button>
@@ -136,25 +141,25 @@ const AdminTransactions = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="panel p-5 rounded-xl">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-green-500/20 flex items-center justify-center">
-                <TrendingUp className="text-green-400" size={20} />
+              <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center">
+                <TrendingUp className="text-success" size={20} />
               </div>
             </div>
-            <p className="text-gray-400 text-sm">Total Période</p>
-            <p className="font-mono font-bold text-2xl text-green-400">{formatPrice(data.total_amount)}</p>
-            <p className="text-gray-500 text-xs mt-1">{data.total_count} transactions</p>
+            <p className="text-muted-foreground text-sm">Total Période</p>
+            <p className="font-mono font-bold text-2xl text-success">{formatPrice(data.total_amount)}</p>
+            <p className="text-muted-foreground text-xs mt-1">{data.total_count} transactions</p>
           </div>
 
-          {Object.entries(data.totals_by_method || {}).map(([method, stats]) => (
+          {Object.entries(data.summary || {}).map(([method, stats]) => (
             <div key={method} className="panel p-5 rounded-xl">
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
                   {getPaymentIcon(method)}
                 </div>
               </div>
-              <p className="text-gray-400 text-sm">{getPaymentLabel(method)}</p>
-              <p className="font-mono font-bold text-xl text-white">{formatPrice(stats.amount)}</p>
-              <p className="text-gray-500 text-xs mt-1">{stats.count} transactions</p>
+              <p className="text-muted-foreground text-sm">{getPaymentLabel(method)}</p>
+              <p className="font-mono font-bold text-xl text-foreground">{formatPrice(stats.total)}</p>
+              <p className="text-muted-foreground text-xs mt-1">{stats.count} transactions</p>
             </div>
           ))}
         </div>
@@ -164,18 +169,18 @@ const AdminTransactions = () => {
       <div className="panel p-4 rounded-xl">
         <div className="flex flex-col md:flex-row gap-4">
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={20} />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher par événement, acheteur..."
-              className="pl-10 bg-white/5 border-white/10"
+              className="pl-10 bg-muted border-border"
             />
           </div>
           
           <Select value={paymentFilter} onValueChange={setPaymentFilter}>
-            <SelectTrigger className="w-full md:w-48 bg-white/5 border-white/10">
-              <Filter size={16} className="mr-2 text-gray-400" />
+            <SelectTrigger aria-label="Filtrer par méthode" className="w-full md:w-56 bg-muted border-border">
+              <Filter size={16} className="mr-2 text-muted-foreground" />
               <SelectValue placeholder="Méthode" />
             </SelectTrigger>
             <SelectContent>
@@ -187,8 +192,8 @@ const AdminTransactions = () => {
           </Select>
 
           <Select value={daysFilter.toString()} onValueChange={(v) => setDaysFilter(parseInt(v))}>
-            <SelectTrigger className="w-full md:w-40 bg-white/5 border-white/10">
-              <Calendar size={16} className="mr-2 text-gray-400" />
+            <SelectTrigger aria-label="Filtrer par période" className="w-full md:w-52 bg-muted border-border">
+              <Calendar size={16} className="mr-2 text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -210,13 +215,13 @@ const AdminTransactions = () => {
         </div>
       ) : filteredTransactions.length === 0 ? (
         <div className="panel p-12 rounded-xl text-center">
-          <DollarSign className="mx-auto text-gray-500 mb-4" size={48} />
-          <p className="text-gray-400">Aucune transaction trouvée</p>
+          <DollarSign className="mx-auto text-muted-foreground mb-4" size={48} />
+          <p className="text-muted-foreground">Aucune transaction trouvée</p>
         </div>
       ) : (
         <div className="panel rounded-2xl overflow-hidden">
           {/* Table Header */}
-          <div className="hidden md:grid grid-cols-12 gap-4 p-4 bg-white/5 text-gray-400 text-sm font-medium">
+          <div className="hidden md:grid grid-cols-12 gap-4 p-4 bg-muted text-muted-foreground text-sm font-medium">
             <div className="col-span-3">Événement</div>
             <div className="col-span-2">Acheteur</div>
             <div className="col-span-2">Montant</div>
@@ -226,47 +231,49 @@ const AdminTransactions = () => {
           </div>
 
           {/* Table Body */}
-          <div className="divide-y divide-white/5">
+          <div className="divide-y divide-border">
             {filteredTransactions.map((transaction) => (
               <div 
                 key={transaction.id} 
-                className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 p-4 hover:bg-white/5 transition-colors"
+                className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 p-4 hover:bg-muted transition-colors"
               >
                 <div className="col-span-3">
-                  <p className="text-white font-medium">{transaction.event_title}</p>
-                  <p className="text-gray-500 text-sm md:hidden">{transaction.buyer_name}</p>
-                  <p className="text-gray-500 text-xs">{transaction.ticket_type}</p>
+                  <p className="text-foreground font-medium">{transaction.event_title}</p>
+                  <p className="text-muted-foreground text-sm md:hidden">{transaction.buyer_name}</p>
+                  <p className="text-muted-foreground text-xs">{transaction.ticket_type}</p>
                 </div>
                 <div className="col-span-2 hidden md:block">
-                  <p className="text-white text-sm">{transaction.buyer_name}</p>
+                  <p className="text-foreground text-sm">{transaction.buyer_name}</p>
                   {transaction.buyer_email && (
-                    <p className="text-gray-500 text-xs truncate">{transaction.buyer_email}</p>
+                    <p className="text-muted-foreground text-xs truncate">{transaction.buyer_email}</p>
                   )}
                 </div>
                 <div className="col-span-2">
-                  <p className="font-mono font-bold text-green-400">{formatPrice(transaction.amount)}</p>
+                  <p className="font-mono font-bold text-success">{formatPrice(transaction.amount)}</p>
                 </div>
                 <div className="col-span-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center">
                       {getPaymentIcon(transaction.payment_method)}
                     </div>
-                    <span className="text-gray-300 text-sm">{getPaymentLabel(transaction.payment_method)}</span>
+                    <span className="text-foreground/80 text-sm">{getPaymentLabel(transaction.payment_method)}</span>
                   </div>
                 </div>
                 <div className="col-span-2 hidden md:block">
-                  <p className="text-gray-400 text-sm">{formatDate(transaction.created_at)}</p>
+                  <p className="text-muted-foreground text-sm">{formatDate(transaction.created_at)}</p>
                 </div>
                 <div className="col-span-1">
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                    transaction.status === 'valid' ? 'bg-green-500/20 text-green-400' :
-                    transaction.status === 'used' ? 'bg-gray-500/20 text-gray-400' :
-                    transaction.status === 'refunded' ? 'bg-red-500/20 text-red-400' :
-                    'bg-yellow-500/20 text-yellow-400'
+                    transaction.status === 'valid' ? 'bg-accent text-success' :
+                    transaction.status === 'used' ? 'bg-secondary text-muted-foreground' :
+                    transaction.status === 'refunded' ? 'bg-destructive/10 text-destructive' :
+                    'bg-warning/10 text-warning'
                   }`}>
                     {transaction.status === 'valid' ? 'Valide' :
                      transaction.status === 'used' ? 'Utilisé' :
-                     transaction.status === 'refunded' ? 'Remboursé' : transaction.status}
+                     transaction.status === 'refunded' ? 'Remboursé' :
+                     transaction.status === 'pending' ? 'En attente' :
+                     transaction.status === 'cancelled' ? 'Annulé' : transaction.status}
                   </span>
                 </div>
               </div>
