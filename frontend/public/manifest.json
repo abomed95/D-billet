@@ -1,12 +1,12 @@
 {
   "name": "D-BILLET - Billetterie Djibouti",
   "short_name": "D-BILLET",
-  "description": "Un clic, et vous y êtes - Billetterie officielle de Djibouti pour événements, train et ferry",
+  "description": "Événements, train et ferry à Djibouti : réservez et gardez vos billets sur votre téléphone.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#050505",
-  "theme_color": "#D4AF37",
-  "orientation": "portrait-primary",
+  "background_color": "#101B35",
+  "theme_color": "#101B35",
+  "orientation": "any",
   "icons": [
     {
       "src": "/images/icon-192.png",
@@ -33,9 +33,27 @@
       "purpose": "maskable"
     }
   ],
-  "categories": ["entertainment", "travel", "lifestyle"],
+  "categories": [
+    "travel",
+    "entertainment"
+  ],
   "lang": "fr",
   "dir": "ltr",
   "scope": "/",
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "Mes billets",
+      "url": "/my-tickets"
+    },
+    {
+      "name": "Train",
+      "url": "/train"
+    },
+    {
+      "name": "Ferry",
+      "url": "/ferry"
+    }
+  ]
 }
