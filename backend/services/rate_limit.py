@@ -59,7 +59,7 @@ def rate_limited(name: str, max_calls: int, period_seconds: int):
             retry_after = int(period_seconds - (now - bucket[0])) + 1
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Trop de tentatives. Reessayez plus tard.",
+                detail="Trop de tentatives. Réessayez plus tard.",
                 headers={"Retry-After": str(max(1, retry_after))},
             )
 

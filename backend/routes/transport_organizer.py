@@ -121,21 +121,21 @@ class TransportPromoCodeUpdate(BaseModel):
 async def get_ferry_organizer(user: dict = Depends(get_current_user)):
     """Check if user is ferry organizer or admin"""
     if user.get("role") not in ["ferry_organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur ferry requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur ferry requis")
     return user
 
 
 async def get_train_organizer(user: dict = Depends(get_current_user)):
     """Check if user is train organizer or admin"""
     if user.get("role") not in ["train_organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur train requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur train requis")
     return user
 
 
 async def get_transport_organizer(user: dict = Depends(get_current_user)):
     """Check if user is any transport organizer or admin"""
     if user.get("role") not in ["ferry_organizer", "train_organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur transport requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur transport requis")
     return user
 
 
@@ -159,9 +159,9 @@ def _transport_type_from_user(user: dict, requested_transport_type: str) -> str:
     if role == "admin":
         return transport_type
     if role == "ferry_organizer" and transport_type != "ferry":
-        raise HTTPException(status_code=403, detail="Acces ferry requis")
+        raise HTTPException(status_code=403, detail="Accès ferry requis")
     if role == "train_organizer" and transport_type != "train":
-        raise HTTPException(status_code=403, detail="Acces train requis")
+        raise HTTPException(status_code=403, detail="Accès train requis")
     return transport_type
 
 
@@ -178,7 +178,7 @@ async def _ensure_agency_access(agency_id: str, user: dict, transport_type: str)
         {"_id": 0},
     )
     if not agency:
-        raise HTTPException(status_code=404, detail="Agence non trouvee")
+        raise HTTPException(status_code=404, detail="Agence non trouvée")
     return agency
 
 
@@ -188,7 +188,7 @@ async def _ensure_staff_access(staff_id: str, user: dict, transport_type: str):
         {"_id": 0, "password_hash": 0},
     )
     if not staff:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
     return staff
 
 
@@ -442,7 +442,7 @@ async def update_ferry_vehicle_prices(
     """Update vehicle prices"""
     settings = await db.settings.find_one({"type": "transport"})
     if not settings:
-        raise HTTPException(status_code=404, detail="Parametres transport non trouves")
+        raise HTTPException(status_code=404, detail="Paramètres transport non trouvés")
 
     vehicle_types = settings.get("ferry", {}).get("vehicle_types", [])
     updated_count = 0
@@ -459,7 +459,7 @@ async def update_ferry_vehicle_prices(
     )
 
     return {
-        "message": f"{updated_count} prix de vehicules mis a jour",
+        "message": f"{updated_count} prix de véhicules mis à jour",
         "vehicle_types": vehicle_types,
     }
 
@@ -487,7 +487,7 @@ async def update_ferry_settings(
             upsert=True,
         )
 
-    return {"message": "Parametres ferry mis a jour", "updated": list(update_data.keys())}
+    return {"message": "Paramètres ferry mis à jour", "updated": list(update_data.keys())}
 
 
 @router.get("/ferry/bookings")
@@ -671,7 +671,7 @@ async def update_train_settings(
             upsert=True,
         )
 
-    return {"message": "Parametres train mis a jour", "updated": list(update_data.keys())}
+    return {"message": "Paramètres train mis à jour", "updated": list(update_data.keys())}
 
 
 @router.get("/train/bookings")
@@ -752,7 +752,7 @@ async def update_transport_announcement(
         {"_id": 0},
     )
     if not existing:
-        raise HTTPException(status_code=404, detail="Annonce non trouvee")
+        raise HTTPException(status_code=404, detail="Annonce non trouvée")
 
     update_data = {}
     for field, value in data.model_dump().items():
@@ -785,8 +785,8 @@ async def delete_transport_announcement(
         {**_transport_scope_query(user, transport_type), "id": announcement_id}
     )
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Annonce non trouvee")
-    return {"message": "Annonce supprimee"}
+        raise HTTPException(status_code=404, detail="Annonce non trouvée")
+    return {"message": "Annonce supprimée"}
 
 
 # ============== AGENCIES & STAFF ==============
@@ -873,9 +873,9 @@ async def delete_transport_agency(
 
     result = await db.transport_agencies.delete_one({"id": agency_id})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Agence non trouvee")
+        raise HTTPException(status_code=404, detail="Agence non trouvée")
 
-    return {"message": "Agence supprimee"}
+    return {"message": "Agence supprimée"}
 
 
 @router.get("/{transport_type}/staff")
@@ -901,7 +901,7 @@ async def create_transport_staff_account(
 
     existing = await db.transport_staff.find_one({"username": data.username})
     if existing:
-        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est deja pris")
+        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est déjà pris")
 
     if data.agency_id:
         await _ensure_agency_access(data.agency_id, user, transport_type)
@@ -933,7 +933,7 @@ async def create_transport_staff_account(
         "role": staff_doc["role"],
         "agency_id": staff_doc.get("agency_id"),
         "active": staff_doc["active"],
-        "message": "Compte cree! Notez bien le mot de passe, il ne sera plus affiche.",
+        "message": "Compte créé ! Notez bien le mot de passe, il ne sera plus affiché.",
     }
 
 
@@ -975,8 +975,8 @@ async def delete_transport_staff_account(
         await db.promo_codes.update_one({"id": promo["id"]}, {"$set": {"staff_id": None}})
     result = await db.transport_staff.delete_one({"id": staff_id})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
-    return {"message": "Compte staff supprime"}
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
+    return {"message": "Compte staff supprimé"}
 
 
 @router.post("/{transport_type}/staff/{staff_id}/reset-password")
@@ -995,7 +995,7 @@ async def reset_transport_staff_account_password(
     )
 
     return {
-        "message": "Mot de passe reinitialise",
+        "message": "Mot de passe réinitialisé",
         "new_password": new_password,
         "username": staff["username"],
     }
@@ -1034,11 +1034,11 @@ async def create_transport_promo_code(
     transport_type = _transport_type_from_user(user, transport_type)
     discount_type = data.discount_type.lower().strip()
     if discount_type not in VALID_PROMO_TYPES:
-        raise HTTPException(status_code=400, detail="Type de reduction invalide")
+        raise HTTPException(status_code=400, detail="Type de réduction invalide")
 
     existing = await db.promo_codes.find_one({"code": data.code.upper()})
     if existing:
-        raise HTTPException(status_code=400, detail="Ce code existe deja")
+        raise HTTPException(status_code=400, detail="Ce code existe déjà")
 
     agency_id = data.agency_id
     if agency_id:
@@ -1088,7 +1088,7 @@ async def update_transport_promo_code(
         {"_id": 0},
     )
     if not promo:
-        raise HTTPException(status_code=404, detail="Code promo non trouve")
+        raise HTTPException(status_code=404, detail="Code promo non trouvé")
 
     update_data = {key: value for key, value in data.model_dump().items() if value is not None}
     if "agency_id" in update_data and update_data["agency_id"]:
@@ -1116,5 +1116,5 @@ async def delete_transport_promo_code(
         {**_transport_scope_query(user, transport_type), "scope": "transport", "id": promo_id}
     )
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Code promo non trouve")
-    return {"message": "Code promo supprime"}
+        raise HTTPException(status_code=404, detail="Code promo non trouvé")
+    return {"message": "Code promo supprimé"}

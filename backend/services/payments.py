@@ -76,7 +76,7 @@ async def start_waafi_payment(
         logger.error("WaafiPay initiation failed (source=%s, user=%s): %s", source, user.get("id"), exc)
         raise HTTPException(
             status_code=502,
-            detail="Le paiement WaafiPay est momentanement indisponible. Merci de reessayer dans un instant.",
+            detail="Le paiement WaafiPay est momentanément indisponible. Merci de réessayer dans un instant.",
         ) from exc
 
     now = _now()
@@ -172,8 +172,8 @@ async def pay_with_waafi_wallet(
         raise HTTPException(
             status_code=502,
             detail=(
-                "Nous n'avons pas recu la confirmation de Waafi. Si votre compte a ete debite, "
-                f"contactez le support avec la reference {reference_id}."
+                "Nous n'avons pas reçu la confirmation de Waafi. Si votre compte a été débité, "
+                f"contactez le support avec la référence {reference_id}."
             ),
         ) from exc
 
@@ -202,9 +202,9 @@ async def pay_with_waafi_wallet(
         await _rollback_reservation(ticket_ids, vehicle_ids, sold_adjustments)
         payment_doc["status"] = "failed"
         await db.payments.insert_one(payment_doc)
-        message = result.get("message") or "Paiement refuse par WaafiPay"
+        message = result.get("message") or "Paiement refusé par WaafiPay"
         logger.info("WaafiPay wallet debit declined (ref=%s): %s", reference_id, message)
-        raise HTTPException(status_code=402, detail=f"Paiement Waafi refuse: {message}")
+        raise HTTPException(status_code=402, detail=f"Paiement Waafi refusé: {message}")
 
     # Approved: confirm the reserved tickets.
     if ticket_ids:

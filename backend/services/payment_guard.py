@@ -25,10 +25,10 @@ def resolve_payment_mode(*, amount: int, payment_method: str, phone: str | None)
             raise HTTPException(
                 status_code=400,
                 detail="Seul le paiement WaafiPay est disponible actuellement. "
-                       "D-Money et CAC Pay arrivent bientot.",
+                       "D-Money et CAC Pay arrivent bientôt.",
             )
         if waafipay.is_api_configured() and not phone:
-            raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
+            raise HTTPException(status_code=400, detail="Numéro Waafi requis pour le paiement.")
         return GATEWAY
 
     if config.ALLOW_SIMULATED_PAYMENTS:
@@ -36,5 +36,5 @@ def resolve_payment_mode(*, amount: int, payment_method: str, phone: str | None)
 
     raise HTTPException(
         status_code=503,
-        detail="Le paiement en ligne est momentanement indisponible. Aucune reservation n'a ete creee.",
+        detail="Le paiement en ligne est momentanément indisponible. Aucune réservation n'a été créée.",
     )

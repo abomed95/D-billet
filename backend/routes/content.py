@@ -139,7 +139,7 @@ def _normalize_testimonial(document: dict) -> dict:
 
 def _normalize_news(document: dict) -> dict:
     return {
-        "title": document.get("title") or "Actualite D-Billet",
+        "title": document.get("title") or "Actualité D-Billet",
         "excerpt": document.get("excerpt") or document.get("content") or "",
         "content": document.get("content") or document.get("excerpt") or "",
         "image_url": document.get("image_url"),
@@ -175,7 +175,7 @@ async def get_public_terms():
 async def get_public_legal_page(page: str):
     page_key = page.lower()
     if page_key not in DEFAULT_LEGAL_PAGES:
-        raise HTTPException(status_code=404, detail="Page legale non trouvee")
+        raise HTTPException(status_code=404, detail="Page légale non trouvée")
 
     settings = await db.settings.find_one({"type": "platform"}, {"_id": 0}) or {}
     default_page = DEFAULT_LEGAL_PAGES[page_key]

@@ -71,7 +71,7 @@ def _fallback_jwt_decode(token: str) -> dict:
         if exp is not None:
             expires_at = datetime.fromtimestamp(exp, tz=timezone.utc)
             if expires_at <= datetime.now(timezone.utc):
-                raise JWTError("Token expire")
+                raise JWTError("Token expiré")
         return payload
     except (ValueError, TypeError, json.JSONDecodeError, binascii.Error) as exc:
         raise JWTError("Token invalide") from exc
@@ -133,7 +133,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
             raise HTTPException(status_code=401, detail="Token invalide")
         user = await db.users.find_one({"id": user_id}, {"_id": 0})
         if user is None:
-            raise HTTPException(status_code=401, detail="Utilisateur non trouve")
+            raise HTTPException(status_code=401, detail="Utilisateur non trouvé")
         return user
     except JWTError:
         raise HTTPException(status_code=401, detail="Token invalide")
@@ -141,13 +141,13 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
 
 async def get_admin_user(user: dict = Depends(get_current_user)):
     if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Acces administrateur requis")
+        raise HTTPException(status_code=403, detail="Accès administrateur requis")
     return user
 
 
 async def get_organizer_user(user: dict = Depends(get_current_user)):
     if user.get("role") not in ["organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur requis")
     return user
 
 
@@ -163,11 +163,11 @@ async def get_current_staff(credentials: HTTPAuthorizationCredentials = Depends(
         
         staff = await db.staff_accounts.find_one({"id": staff_id}, {"_id": 0})
         if staff is None:
-            raise HTTPException(status_code=401, detail="Compte staff non trouve")
+            raise HTTPException(status_code=401, detail="Compte staff non trouvé")
         
         if not staff.get("active", True):
-            raise HTTPException(status_code=403, detail="Compte staff desactive")
+            raise HTTPException(status_code=403, detail="Compte staff désactivé")
         
         return staff
     except JWTError:
-        raise HTTPException(status_code=401, detail="Token invalide ou expire")
+        raise HTTPException(status_code=401, detail="Token invalide ou expiré")

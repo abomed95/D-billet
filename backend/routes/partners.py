@@ -50,7 +50,7 @@ class PartnerRequestCreate(BaseModel):
     @classmethod
     def _valid_phone(cls, value):
         if len(re.sub(r"\D", "", value)) < 8:
-            raise ValueError("Numero de telephone invalide")
+            raise ValueError("Numéro de téléphone invalide")
         return value
 
 
@@ -74,7 +74,7 @@ async def create_partner_request(data: PartnerRequestCreate):
             "created_at": now,
             "updated_at": now,
         })
-    return {"id": request_id, "message": "Demande enregistree"}
+    return {"id": request_id, "message": "Demande enregistrée"}
 
 
 @router.get("/admin/partner-requests")
@@ -104,4 +104,4 @@ async def update_partner_request(
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Demande introuvable")
-    return {"message": "Statut mis a jour", "status": data.status}
+    return {"message": "Statut mis à jour", "status": data.status}

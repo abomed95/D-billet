@@ -53,7 +53,7 @@ async def get_events(category: Optional[str] = None, search: Optional[str] = Non
 async def get_event(event_id: str):
     event = await db.events.find_one({"id": event_id}, {"_id": 0})
     if not event:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     event = await ensure_event_slug(event)
     
     total_tickets = sum(tt.get("quantity", 0) for tt in event.get("ticket_types", []))
@@ -115,10 +115,10 @@ async def create_event(event_data: EventCreate, user: dict = Depends(get_organiz
 async def update_event(event_id: str, event_data: EventUpdate, user: dict = Depends(get_organizer_user)):
     event = await db.events.find_one({"id": event_id})
     if not event:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     
     if user.get("role") != "admin" and event.get("organizer_id") != user["id"]:
-        raise HTTPException(status_code=403, detail="Vous ne pouvez modifier que vos evenements")
+        raise HTTPException(status_code=403, detail="Vous ne pouvez modifier que vos événements")
     
     update_data = {k: v for k, v in event_data.model_dump().items() if v is not None}
     if update_data:
@@ -136,13 +136,13 @@ async def update_event(event_id: str, event_data: EventUpdate, user: dict = Depe
 async def delete_event(event_id: str, user: dict = Depends(get_organizer_user)):
     event = await db.events.find_one({"id": event_id})
     if not event:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     
     if user.get("role") != "admin" and event.get("organizer_id") != user["id"]:
-        raise HTTPException(status_code=403, detail="Vous ne pouvez supprimer que vos evenements")
+        raise HTTPException(status_code=403, detail="Vous ne pouvez supprimer que vos événements")
     
     await db.events.delete_one({"id": event_id})
-    return {"message": "Evenement supprime"}
+    return {"message": "Événement supprimé"}
 
 
 @router.post("/events/{event_id}/ticket-types")
@@ -150,10 +150,10 @@ async def add_ticket_type(event_id: str, tt_data: TicketTypeCreate, user: dict =
     """Add a new ticket type to an event"""
     event = await db.events.find_one({"id": event_id})
     if not event:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     
     if user.get("role") != "admin" and event.get("organizer_id") != user["id"]:
-        raise HTTPException(status_code=403, detail="Non autorise")
+        raise HTTPException(status_code=403, detail="Non autorisé")
     
     new_tt = {
         "id": str(uuid.uuid4()),
@@ -177,14 +177,14 @@ async def create_promo_code(data: PromoCodeCreate, user: dict = Depends(get_orga
     """Create a promo code"""
     existing = await db.promo_codes.find_one({"code": data.code.upper()})
     if existing:
-        raise HTTPException(status_code=400, detail="Ce code existe deja")
+        raise HTTPException(status_code=400, detail="Ce code existe déjà")
     
     if data.event_id:
         event = await db.events.find_one({"id": data.event_id})
         if not event:
-            raise HTTPException(status_code=404, detail="Evenement non trouve")
+            raise HTTPException(status_code=404, detail="Événement non trouvé")
         if user.get("role") != "admin" and event.get("organizer_id") != user["id"]:
-            raise HTTPException(status_code=403, detail="Non autorise")
+            raise HTTPException(status_code=403, detail="Non autorisé")
     
     promo_id = str(uuid.uuid4())
     promo_doc = {
@@ -221,15 +221,15 @@ async def validate_promo_code(code: str, event_id: Optional[str] = None):
         raise HTTPException(status_code=404, detail="Code promo invalide")
     
     if promo["uses"] >= promo["max_uses"]:
-        raise HTTPException(status_code=400, detail="Code promo epuise")
+        raise HTTPException(status_code=400, detail="Code promo épuisé")
     
     if promo.get("valid_until"):
         valid_date = datetime.fromisoformat(promo["valid_until"].replace("Z", "+00:00"))
         if datetime.now(timezone.utc) > valid_date:
-            raise HTTPException(status_code=400, detail="Code promo expire")
+            raise HTTPException(status_code=400, detail="Code promo expiré")
     
     if promo.get("event_id") and event_id and promo["event_id"] != event_id:
-        raise HTTPException(status_code=400, detail="Code non valide pour cet evenement")
+        raise HTTPException(status_code=400, detail="Code non valide pour cet événement")
     
     return {
         "valid": True,
@@ -243,10 +243,10 @@ async def validate_promo_code(code: str, event_id: Optional[str] = None):
 async def delete_promo_code(promo_id: str, user: dict = Depends(get_organizer_user)):
     promo = await db.promo_codes.find_one({"id": promo_id})
     if not promo:
-        raise HTTPException(status_code=404, detail="Code promo non trouve")
+        raise HTTPException(status_code=404, detail="Code promo non trouvé")
     
     if user.get("role") != "admin" and promo.get("organizer_id") != user["id"]:
-        raise HTTPException(status_code=403, detail="Non autorise")
+        raise HTTPException(status_code=403, detail="Non autorisé")
     
     await db.promo_codes.delete_one({"id": promo_id})
-    return {"message": "Code promo supprime"}
+    return {"message": "Code promo supprimé"}

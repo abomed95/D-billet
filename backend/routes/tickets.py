@@ -31,9 +31,9 @@ async def get_my_tickets(user: dict = Depends(get_current_user)):
 async def get_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
     ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
     if not ticket:
-        raise HTTPException(status_code=404, detail="Billet non trouve")
+        raise HTTPException(status_code=404, detail="Billet non trouvé")
     if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Acces refuse")
+        raise HTTPException(status_code=403, detail="Accès refusé")
     return ticket
 
 
@@ -42,7 +42,7 @@ async def get_ticket_view(ticket_id: str):
     """Public ticket view with QR code"""
     ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
     if not ticket:
-        raise HTTPException(status_code=404, detail="Billet non trouve")
+        raise HTTPException(status_code=404, detail="Billet non trouvé")
 
     qr_data_uri = None
     try:
@@ -78,12 +78,12 @@ async def get_ticket_view(ticket_id: str):
 async def download_ticket_pdf(ticket_id: str, user: dict = Depends(get_current_user)):
     ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
     if not ticket:
-        raise HTTPException(status_code=404, detail="Billet non trouve")
+        raise HTTPException(status_code=404, detail="Billet non trouvé")
     if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Acces refuse")
+        raise HTTPException(status_code=403, detail="Accès refusé")
     # A PDF looks final, so an unpaid or cancelled ticket never gets one.
     if ticket.get("status") not in ("valid", "used"):
-        raise HTTPException(status_code=409, detail="Ce billet n'est pas confirme")
+        raise HTTPException(status_code=409, detail="Ce billet n'est pas confirmé")
     
     pdf_buffer = generate_ticket_pdf(ticket)
     
@@ -131,7 +131,7 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "expired",
-            "message": f"Billet expire depuis le {claims['expires']}",
+            "message": f"Billet expiré depuis le {claims['expires']}",
             "color": "red",
         }
 
@@ -140,7 +140,7 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "not_found",
-            "message": "Billet non trouve",
+            "message": "Billet non trouvé",
             "color": "red",
         }
 
@@ -149,7 +149,7 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "not_found",
-            "message": "Billet non trouve",
+            "message": "Billet non trouvé",
             "color": "red"
         }
     
@@ -157,7 +157,7 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "already_used",
-            "message": "Billet deja utilise",
+            "message": "Billet déjà utilisé",
             "ticket": {
                 "id": ticket["id"],
                 "event_title": ticket["event_title"],
@@ -171,8 +171,8 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
     # pending (unpaid) WaafiPay reservations and cancelled tickets.
     if ticket["status"] != "valid":
         message = (
-            "Billet non paye" if ticket["status"] == "pending"
-            else "Billet annule" if ticket["status"] == "cancelled"
+            "Billet non payé" if ticket["status"] == "pending"
+            else "Billet annulé" if ticket["status"] == "cancelled"
             else "Billet invalide"
         )
         return {
@@ -197,14 +197,14 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "already_used",
-            "message": "Billet deja utilise",
+            "message": "Billet déjà utilisé",
             "color": "red",
         }
     
     return {
         "valid": True,
         "status": "validated",
-        "message": "Billet valide avec succes!",
+        "message": "Billet validé avec succès !",
         "ticket": {
             "id": ticket["id"],
             "event_title": ticket["event_title"],
@@ -228,16 +228,16 @@ async def scanner_check_ticket(qr_data: str):
         return {
             "valid": False,
             "status": "expired",
-            "message": f"Billet expire depuis le {claims['expires']}",
+            "message": f"Billet expiré depuis le {claims['expires']}",
         }
 
     ticket_id = claims["ticket_id"]
     if not ticket_id:
-        return {"valid": False, "message": "Billet non trouve"}
+        return {"valid": False, "message": "Billet non trouvé"}
 
     ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
     if not ticket:
-        return {"valid": False, "message": "Billet non trouve"}
+        return {"valid": False, "message": "Billet non trouvé"}
     
     return {
         "valid": ticket["status"] == "valid",
