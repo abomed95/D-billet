@@ -280,6 +280,16 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
 16. **Depot public** : ne jamais y decrire une faille non encore corrigee en
    production (documentation, commit, PR). Passer par un canal prive.
 
+17. ~~**Capacite train et ferry**~~ : **corrige.** Un compteur par depart dans
+   `db.departures` (`services/inventory.py`), pris en une seule mise a jour
+   atomique avant toute ecriture de billet, rendu si le paiement echoue. Aller
+   et retour du ferry sont des departs distincts. Le compteur est cree a la
+   premiere reservation en comptant les billets existants : **annuler un billet
+   train ou ferry par un nouveau code doit aussi appeler `release_departure`**.
+   Le train n'a pas de limite par defaut (`train.max_passengers_per_trip`), a
+   regler dans l'admin. Reste ouvert : une page de paiement hebergee abandonnee
+   garde ses places tant que le paiement est `pending`.
+
 ---
 
 ## 8. Decisions en attente
