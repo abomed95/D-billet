@@ -5,6 +5,7 @@ import {
   Plus, Trash2, Edit2, X, Check, Calendar, Shield, User, Eye, EyeOff, Copy, RefreshCw
 } from 'lucide-react';
 import FerryCrossings from '../../components/admin/FerryCrossings';
+import CapacityPanel from '../../components/admin/CapacityPanel';
 import FarePanel from '../../components/admin/FarePanel';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -364,6 +365,7 @@ const AdminTransport = () => {
           </div>
 
           <FarePanel service="train" price={settings.train.price} onSaved={fetchSettings} />
+          <CapacityPanel service="train" seats={settings.train.max_passengers_per_trip} onSaved={fetchSettings} />
         </TabsContent>
 
         {/* Ferry Settings */}
@@ -462,6 +464,7 @@ const AdminTransport = () => {
           </div>
 
           <FarePanel service="ferry" price={settings.ferry.passenger_price} onSaved={fetchSettings} />
+          <CapacityPanel service="ferry" seats={settings.ferry.max_passengers_per_trip} vehicles={settings.ferry.max_vehicles_per_trip} onSaved={fetchSettings} />
         </TabsContent>
 
         {/* Staff Transport Tab */}

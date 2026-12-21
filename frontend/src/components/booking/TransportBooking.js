@@ -26,6 +26,21 @@ const emptyPassenger = () => ({ full_name: '', phone: '', passport_or_cni: '', a
 const digits = (value) => value.replace(/\D/g, '');
 const tripKey = (trip) => `${trip.departure}-${trip.arrival}-${trip.departure_time}`;
 
+const FEW_SEATS = 20;
+
+/** Says when a departure is full or nearly so; stays quiet otherwise. */
+const TripSeats = ({ trip }) => {
+  const { seats_remaining: seats, vehicles_remaining: vehicles } = trip;
+  if (seats === 0) return <span className="badge badge-danger mt-2">Complet</span>;
+  if (seats == null || (seats > FEW_SEATS && vehicles !== 0)) return null;
+  return (
+    <span className="mt-2 flex flex-wrap gap-2">
+      {seats <= FEW_SEATS && <span className="badge badge-warning">Plus que {plural(seats, 'place')}</span>}
+      {vehicles === 0 && <span className="badge badge-neutral">Complet pour les véhicules</span>}
+    </span>
+  );
+};
+
 /**
  * The whole train or ferry purchase, from the date to the confirmed tickets.
  * Trips, times and prices all come from the API: nothing here restates a
@@ -82,7 +97,8 @@ const TransportBooking = ({ service, children }) => {
       setDays(list);
       setCalendar('ready');
       const wanted = list.find((day) => day.date === wantedDate && day.has_service);
-      setDate((wanted || list.find((day) => day.has_service))?.date || '');
+      const open = list.find((day) => day.has_service && day.trips.some((item) => item.seats_remaining !== 0));
+      setDate((wanted || open || list.find((day) => day.has_service))?.date || '');
     } catch {
       setCalendar('error');
     }
@@ -120,7 +136,11 @@ const TransportBooking = ({ service, children }) => {
     [days, isFerry]
   );
   const selectedDay = visibleDays.find((day) => day.date === date);
-  const trips = useMemo(() => (selectedDay?.has_service ? selectedDay.trips : []), [selectedDay]);
+  // The calendar may be a few minutes old: prefer the seat counts just fetched.
+  const trips = useMemo(
+    () => (selectedDay?.has_service ? selectedDay.trips : []).map((item) => details?.trips?.find((fresh) => tripKey(fresh) === tripKey(item)) || item),
+    [selectedDay, details]
+  );
 
   useEffect(() => {
     if (!date) return undefined;
@@ -138,12 +158,23 @@ const TransportBooking = ({ service, children }) => {
 
   // One departure only: no need to make the customer pick it.
   useEffect(() => {
-    if (!trip && trips.length === 1) setTrip(trips[0]);
+    if (!trip) {
+      if (trips.length === 1 && trips[0].seats_remaining !== 0) setTrip(trips[0]);
+      return;
+    }
+    const current = trips.find((item) => tripKey(item) === tripKey(trip));
+    if (current && current !== trip) setTrip(current.seats_remaining === 0 ? null : current);
   }, [trip, trips]);
 
   const childFreeAge = details?.child_free_age ?? 0;
   const vehicleTypes = (details?.vehicle_types || []).filter((type) => type.price > 0);
   const isFree = (passenger) => isFerry && passenger.age !== '' && Number(passenger.age) < childFreeAge;
+
+  // null: the operator has not set a limit for this service.
+  const seatsLeft = trip?.seats_remaining ?? null;
+  const vehiclesLeft = trip?.vehicles_remaining ?? null;
+  const maxPassengers = seatsLeft === null ? MAX_PASSENGERS : Math.min(MAX_PASSENGERS, seatsLeft);
+  const tooMany = passengers.length > maxPassengers || (vehiclesLeft !== null && vehicles.length > vehiclesLeft);
 
   const unitPrice = trip?.price || 0;
   const paying = passengers.filter((passenger) => !isFree(passenger)).length;
@@ -204,7 +235,7 @@ const TransportBooking = ({ service, children }) => {
   };
 
   const toPayment = () => {
-    if (!checkTravellers()) return;
+    if (tooMany || !checkTravellers()) return;
     if (!payerPhone) setPayerPhone(passengers[0].phone);
     goTo(2);
   };
@@ -337,32 +368,28 @@ const TransportBooking = ({ service, children }) => {
                       <div className="grid gap-3" role="radiogroup" aria-label="Départ">
                         {trips.map((item) => {
                           const selected = trip && tripKey(trip) === tripKey(item);
+                          const full = item.seats_remaining === 0;
                           return (
                             <button
                               key={tripKey(item)}
                               type="button"
                               role="radio"
                               aria-checked={Boolean(selected)}
+                              disabled={full}
                               onClick={() => setTrip(item)}
                               data-testid={`trip-${item.departure}-${item.arrival}`.replace(/\s/g, '-').toLowerCase()}
-                              className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border-2 bg-white p-5 text-left transition-colors ${selected ? 'border-primary' : 'border-border hover:border-input'}`}
+                              className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border-2 p-5 text-left transition-colors ${full ? 'cursor-not-allowed border-border bg-muted text-muted-foreground' : selected ? 'border-primary bg-white' : 'border-border bg-white hover:border-input'}`}
                             >
                               <span>
                                 <span className="flex items-center gap-2 text-lg font-bold">{item.departure} <ArrowRight size={18} aria-label="vers" /> {item.arrival}</span>
                                 <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><Clock size={15} aria-hidden="true" /> Départ à {item.departure_time}</span>
+                                <TripSeats trip={item} />
                               </span>
                               <span className="amount text-lg">{formatPrice(item.price)}<span className="block text-xs sm:text-right font-medium text-muted-foreground">par {isFerry ? 'adulte' : 'personne'}</span></span>
                             </button>
                           );
                         })}
                       </div>
-                      {isFerry && details?.capacity && (
-                        <p className="mt-3 text-sm text-muted-foreground">
-                          {details.capacity.passengers_remaining > 0
-                            ? `${plural(details.capacity.passengers_remaining, 'place')} passager ce jour-là, ${plural(details.capacity.vehicles_remaining, 'place')} véhicule.`
-                            : 'Les traversées de ce jour sont complètes.'}
-                        </p>
-                      )}
                     </div>
                   ) : (
                     <EmptyState icon={CalendarX2} title="Aucun départ à ces dates">
@@ -400,7 +427,7 @@ const TransportBooking = ({ service, children }) => {
                   </div>
                 </fieldset>
               ))}
-              <button type="button" className="btn btn-secondary w-full sm:w-auto" disabled={passengers.length >= MAX_PASSENGERS} onClick={() => setPassengers((list) => [...list, emptyPassenger()])} data-testid="add-passenger">
+              <button type="button" className="btn btn-secondary w-full sm:w-auto" disabled={passengers.length >= maxPassengers} onClick={() => setPassengers((list) => [...list, emptyPassenger()])} data-testid="add-passenger">
                 <Plus size={18} aria-hidden="true" /> Ajouter un voyageur
               </button>
 
@@ -428,12 +455,18 @@ const TransportBooking = ({ service, children }) => {
                       </div>
                     </fieldset>
                   ))}
-                  <button type="button" className="btn btn-secondary w-full sm:w-auto" onClick={() => setVehicles((list) => [...list, { vehicle_type: '', plate_number: '', passenger_names: [] }])} data-testid="add-vehicle">
+                  <button type="button" className="btn btn-secondary w-full sm:w-auto" disabled={vehiclesLeft !== null && vehicles.length >= vehiclesLeft} onClick={() => setVehicles((list) => [...list, { vehicle_type: '', plate_number: '', passenger_names: [] }])} data-testid="add-vehicle">
                     <Car size={18} aria-hidden="true" /> Ajouter un véhicule
                   </button>
                 </div>
               )}
 
+              {isFerry && vehicleTypes.length > 0 && vehiclesLeft === 0 && <p className="text-sm text-muted-foreground">Il n'y a plus de place pour un véhicule sur cette traversée.</p>}
+              {tooMany && (
+                <p className="notice notice-danger" role="alert" data-testid="too-many">
+                  Il reste {plural(maxPassengers, 'place')} passager{vehiclesLeft !== null && ` et ${plural(vehiclesLeft, 'place')} véhicule`} sur ce départ. Réduisez votre réservation ou choisissez une autre date.
+                </p>
+              )}
               <div className="lg:hidden">{summary}</div>
               <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-between">
                 <button type="button" onClick={() => goTo(0)} className="btn btn-secondary"><ArrowLeft size={18} aria-hidden="true" /> Trajet</button>

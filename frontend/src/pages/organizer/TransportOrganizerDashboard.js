@@ -123,6 +123,7 @@ const TransportOrganizerDashboard = () => {
   const [trainPrice, setTrainPrice] = useState(500);
   const [trainDepartureTime, setTrainDepartureTime] = useState('06:00');
   const [trainActive, setTrainActive] = useState(true);
+  const [trainCapacity, setTrainCapacity] = useState('');
 
   const [announcementForm, setAnnouncementForm] = useState(EMPTY_ANNOUNCEMENT);
   const [agencyForm, setAgencyForm] = useState(EMPTY_AGENCY);
@@ -202,6 +203,7 @@ const TransportOrganizerDashboard = () => {
         setTrainPrice(dashboard.settings.ticket_price || 500);
         setTrainDepartureTime(dashboard.settings.departure_time || '06:00');
         setTrainActive(Boolean(dashboard.settings.active ?? true));
+        setTrainCapacity(dashboard.settings.max_passengers_per_trip ?? '');
       }
     } catch (error) {
       console.error('Failed to fetch transport dashboard:', error);
@@ -258,6 +260,7 @@ const TransportOrganizerDashboard = () => {
               price: trainPrice,
               departure_time: trainDepartureTime,
               active: trainActive,
+              ...(trainCapacity === '' ? {} : { max_passengers_per_trip: Number(trainCapacity) }),
             },
             getAuthConfig()
         ),
@@ -863,6 +866,18 @@ const TransportOrganizerDashboard = () => {
                           type="time"
                           value={trainDepartureTime}
                           onChange={(event) => setTrainDepartureTime(event.target.value)}
+                          className="bg-muted border-border text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="train-capacity" className="text-foreground/80 mb-2 block">Places par train</Label>
+                        <Input
+                          id="train-capacity"
+                          type="number"
+                          min="1"
+                          placeholder="Aucune limite"
+                          value={trainCapacity}
+                          onChange={(event) => setTrainCapacity(event.target.value)}
                           className="bg-muted border-border text-foreground"
                         />
                       </div>
