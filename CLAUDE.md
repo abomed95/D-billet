@@ -148,6 +148,11 @@ pytest backend/tests/test_waafipay.py -v
 REACT_APP_BACKEND_URL=http://127.0.0.1:8001 pytest backend/tests/ -v
 ```
 
+Integration continue : `.github/workflows/ci.yml` lance, sur chaque PR et sur
+`main`, les tests autonomes (avec un vrai MongoDB pour l'anti-double-vente), le
+build du frontend et le controle du budget JS. Elle ne deploie rien. Un nouveau
+fichier de tests autonomes doit etre ajoute a sa liste.
+
 Variables d'environnement : voir `backend/env.production.example`,
 `frontend/env.production.example` et `deploy/gcp/env.production.example`.
 
