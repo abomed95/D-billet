@@ -11,7 +11,7 @@ import uuid
 from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE, TRAIN_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
 from routes.tickets import scanner_validate_ticket
-from routes.transport import _get_default_ferry_schedule
+from routes.transport import MAX_FERRY_PASSENGERS, MAX_FERRY_VEHICLES, _get_default_ferry_schedule
 from services import get_admin_user, hash_password, generate_staff_password
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -580,7 +580,12 @@ async def get_transport_settings(admin: dict = Depends(get_admin_user)):
 
     # What the booking routes charge when nothing was ever saved.
     settings.setdefault("train", {}).setdefault("price", TRAIN_PRICE)
-    settings.setdefault("ferry", {}).setdefault("passenger_price", FERRY_PASSENGER_PRICE)
+    ferry = settings.setdefault("ferry", {})
+    ferry.setdefault("passenger_price", FERRY_PASSENGER_PRICE)
+    ferry.setdefault("max_passengers_per_trip", MAX_FERRY_PASSENGERS)
+    ferry.setdefault("max_vehicles_per_trip", MAX_FERRY_VEHICLES)
+    # Left out on purpose when unset: the train then sells without a limit.
+    settings["train"].setdefault("max_passengers_per_trip", None)
     return settings
 
 

@@ -39,10 +39,17 @@ _INDEX_SPEC = {
     "tickets": [
         ([("user_id", 1)], {}),
         ([("event_id", 1)], {}),
+        ([("type", 1), ("event_date", 1)], {}),
         ([("ticket_code", 1)], {"unique": True, "sparse": True}),
         ([("status", 1)], {}),
         ([("created_at", -1)], {}),
         ([("payment_method", 1)], {}),
+    ],
+    "departures": [
+        ([("service", 1), ("date", 1)], {}),
+    ],
+    "ferry_vehicles": [
+        ([("date", 1)], {}),
     ],
     "scan_logs": [
         # scan_id is the client-generated key that makes a replayed offline sync

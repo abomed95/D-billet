@@ -467,3 +467,112 @@ def test_ticket_scanner_may_open_the_camera():
     nginx = os.path.join(os.path.dirname(BACKEND_DIR), "deploy", "digitalocean", "nginx.conf")
     with open(nginx, encoding="utf-8") as handle:
         assert "camera=()" not in handle.read()
+
+
+# ---------- train and ferry capacity ----------
+
+VEHICLES = [{"type": "car", "name": "Voiture", "price": 3000}]
+
+
+def _party(count):
+    return [{"full_name": f"P{i}", "phone": "77000000", "passport_or_cni": f"X{i}"} for i in range(count)]
+
+
+def _transport(db, train=None, ferry=None):
+    run(db.settings.insert_one({"type": "transport", "train": train or {}, "ferry": ferry or {}}))
+
+
+def _ferry_trip(way="aller"):
+    trips = run(transport.get_ferry_trips(date=next_day(weekday=1), destination=None))["trips"]
+    return next(t for t in trips if t["trip_type"] == way)
+
+
+def test_the_train_stops_selling_when_full(db):
+    _transport(db, train={"max_passengers_per_trip": 5})
+    run(transport.book_train(train_booking(passengers=_party(4)), USER))
+    assert "Places restantes : 1" in refused(
+        transport.book_train(train_booking(passengers=_party(2)), USER), 400).detail
+    run(transport.book_train(train_booking(), USER))
+    assert "complet" in refused(transport.book_train(train_booking(), USER), 400).detail
+    assert run(db.tickets.count_documents({})) == 5
+    assert run(transport.get_train_trips(date=next_day(odd=True)))["trips"][0]["seats_remaining"] == 0
+
+
+def test_a_train_limit_set_late_counts_earlier_sales(db):
+    run(transport.book_train(train_booking(passengers=_party(3)), USER))
+    assert run(transport.get_train_trips(date=next_day(odd=True)))["trips"][0]["seats_remaining"] is None
+    _transport(db, train={"max_passengers_per_trip": 3})
+    refused(transport.book_train(train_booking(), USER), 400)
+
+
+def test_tickets_sold_before_the_counter_existed_are_counted(db):
+    _transport(db, train={"max_passengers_per_trip": 2})
+    day = next_day(odd=True)
+    for index, status in enumerate(["valid", "used", "cancelled"]):
+        run(db.tickets.insert_one({"id": f"old{index}", "type": "train", "event_date": day, "status": status}))
+    refused(transport.book_train(train_booking(), USER), 400)
+
+
+def test_ferry_outbound_and_return_have_their_own_seats(db):
+    _transport(db, ferry={"max_passengers_per_trip": 2})
+    run(transport.book_ferry(ferry_booking(passengers=_party(2)), USER))
+    refused(transport.book_ferry(ferry_booking(destination="tadjoura"), USER), 400)
+    assert (_ferry_trip("aller")["seats_remaining"], _ferry_trip("retour")["seats_remaining"]) == (0, 2)
+    run(transport.book_ferry(ferry_booking(trip_type="retour"), USER))
+
+
+def test_a_full_car_deck_takes_no_passenger_seat(db):
+    _transport(db, ferry={"max_passengers_per_trip": 10, "max_vehicles_per_trip": 1, "vehicle_types": VEHICLES})
+    car = [{"vehicle_type": "car", "plate_number": "1D1", "passenger_names": ["Ami"]}]
+    run(transport.book_ferry(ferry_booking(vehicles=car), USER))
+    refused(transport.book_ferry(ferry_booking(vehicles=car), USER), 400)
+    trip = _ferry_trip()
+    assert (trip["seats_remaining"], trip["vehicles_remaining"]) == (8, 0)
+    run(transport.book_ferry(ferry_booking(), USER))  # still room on foot
+
+
+@pytest.mark.parametrize("answer", ["declined", "timeout"])
+def test_a_failed_payment_gives_the_seats_back(db, monkeypatch, answer):
+    async def purchase(**_):
+        if answer == "timeout":
+            raise waafipay.WaafiPayError("timeout")
+        return {"approved": False, "state": "DECLINED", "message": "Solde insuffisant"}
+
+    monkeypatch.setattr(waafipay, "is_available", lambda: True)
+    monkeypatch.setattr(waafipay, "is_api_configured", lambda: True)
+    monkeypatch.setattr(waafipay, "api_purchase", purchase)
+    _transport(db, train={"max_passengers_per_trip": 4}, ferry={"max_passengers_per_trip": 4, "vehicle_types": VEHICLES})
+    status = 402 if answer == "declined" else 502
+    refused(transport.book_train(train_booking(passengers=_party(4), payer_phone="77"), USER), status)
+    refused(transport.book_ferry(ferry_booking(
+        payer_phone="77", vehicles=[{"vehicle_type": "car", "plate_number": "1"}]), USER), status)
+    counters = run(db.departures.find({}).to_list(None))
+    assert [(c["seats"], c["vehicles"]) for c in counters] == [(0, 0), (0, 0)]
+
+
+def test_an_abandoned_payment_page_releases_seats_only_once(db, monkeypatch):
+    async def session(**_):
+        return {"hpp_url": "https://pay.example", "order_id": "o1"}
+
+    monkeypatch.setattr(waafipay, "is_available", lambda: True)
+    monkeypatch.setattr(waafipay, "create_hpp_purchase", session)
+    _transport(db, train={"max_passengers_per_trip": 4})
+    first = run(transport.book_train(train_booking(passengers=_party(2)), USER))
+    run(transport.book_train(train_booking(passengers=_party(2)), USER))
+    stale = run(db.payments.find_one({"reference_id": first["reference_id"]}))
+    # The callback and a manual check both read the payment while it was pending.
+    for _ in range(2):
+        assert run(payments._cancel_payment(dict(stale), "customer_aborted"))["status"] == "cancelled"
+    assert run(transport.get_train_trips(date=next_day(odd=True)))["trips"][0]["seats_remaining"] == 2
+
+
+def test_no_seat_is_held_when_the_order_cannot_be_paid(db, monkeypatch):
+    monkeypatch.setattr(config, "ALLOW_SIMULATED_PAYMENTS", False)
+    refused(transport.book_train(train_booking(), USER), 503)
+    assert run(db.departures.count_documents({})) == 0
+
+
+def test_a_zero_seat_train_is_not_a_valid_setting():
+    from routes.transport_organizer import TrainSettingsUpdate
+    with pytest.raises(ValidationError):
+        TrainSettingsUpdate(max_passengers_per_trip=0)

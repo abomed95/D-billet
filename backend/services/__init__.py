@@ -10,7 +10,10 @@ from .auth import (
 from .pdf import generate_ticket_pdf
 from .seed import seed_demo_data
 from .seo import slugify, generate_unique_event_slug, ensure_event_slug, event_public_url
-from .inventory import release_event_seats, reserve_event_seats
+from .inventory import (
+    departure_key, departure_usage, release_departure, release_event_seats,
+    reserve_departure, reserve_event_seats,
+)
 from .qr import (
     build_payload as build_qr_payload,
     parse_payload as parse_qr_payload,

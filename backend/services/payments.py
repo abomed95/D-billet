@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from config import db, APP_URL, WAAFIPAY_CURRENCY
-from .inventory import release_event_seats
+from .inventory import release_departure, release_event_seats
 from services import waafipay
 
 logger = logging.getLogger(__name__)
@@ -247,8 +247,11 @@ async def _rollback_reservation(ticket_ids: list, vehicle_ids: list, sold_adjust
 
 
 async def _release_sold(sold_adjustments: list):
-    """Give reserved event seats back when a payment fails/cancels."""
+    """Give reserved seats back when a payment fails/cancels."""
     for adj in sold_adjustments or []:
+        if "departure" in adj:  # train or ferry
+            await release_departure(adj["departure"], seats=adj["seats"], vehicles=adj["vehicles"])
+            continue
         # Atomic decrement: rewriting the whole ticket_types array here could
         # drop a concurrent checkout's reservation.
         await release_event_seats(
@@ -321,6 +324,14 @@ async def _mark_paid(payment: dict, info: dict) -> dict:
 
 async def _cancel_payment(payment: dict, reason: str) -> dict:
     now = _now()
+    # Claim the payment first: the gateway callback and a manual check can land
+    # together, and seats given back twice would be sold twice.
+    claimed = await db.payments.update_one(
+        {"reference_id": payment["reference_id"], "status": "pending"},
+        {"$set": {"status": "cancelled", "state": reason, "updated_at": now}},
+    )
+    if claimed.matched_count == 0:
+        return await db.payments.find_one({"reference_id": payment["reference_id"]}, {"_id": 0})
     if payment.get("ticket_ids"):
         await db.tickets.update_many(
             {"id": {"$in": payment["ticket_ids"]}},
@@ -332,10 +343,6 @@ async def _cancel_payment(payment: dict, reason: str) -> dict:
             {"$set": {"status": "cancelled", "payment_status": "failed"}},
         )
     await _release_sold(payment.get("sold_adjustments"))
-    await db.payments.update_one(
-        {"reference_id": payment["reference_id"]},
-        {"$set": {"status": "cancelled", "state": reason, "updated_at": now}},
-    )
     payment["status"] = "cancelled"
     logger.info("WaafiPay payment cancelled (ref=%s, reason=%s)", payment["reference_id"], reason)
     return payment

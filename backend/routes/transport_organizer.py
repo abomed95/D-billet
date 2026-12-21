@@ -6,7 +6,7 @@ from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from config import db
 from services import generate_staff_password, get_current_user, hash_password
@@ -28,14 +28,15 @@ class VehiclePriceUpdate(BaseModel):
 class TransportSettings(BaseModel):
     passenger_price: Optional[int] = None
     child_free_age: Optional[int] = None
-    max_passengers_per_trip: Optional[int] = None
-    max_vehicles_per_trip: Optional[int] = None
+    max_passengers_per_trip: Optional[int] = Field(None, ge=1)
+    max_vehicles_per_trip: Optional[int] = Field(None, ge=0)
 
 
 class TrainSettingsUpdate(BaseModel):
     price: Optional[int] = None
     departure_time: Optional[str] = None
     active: Optional[bool] = None
+    max_passengers_per_trip: Optional[int] = Field(None, ge=1)
 
 
 class TransportAnnouncementCreate(BaseModel):
@@ -644,6 +645,7 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
             "ticket_price": ticket_price,
             "departure_time": train_settings.get("departure_time", "06:00"),
             "active": train_settings.get("active", True),
+            "max_passengers_per_trip": train_settings.get("max_passengers_per_trip"),
         },
         "operations": await _compute_operations_summary(user, "train"),
         "upcoming_trips": upcoming_dates,
@@ -663,6 +665,8 @@ async def update_train_settings(
         update_data["train.departure_time"] = settings_data.departure_time
     if settings_data.active is not None:
         update_data["train.active"] = settings_data.active
+    if settings_data.max_passengers_per_trip is not None:
+        update_data["train.max_passengers_per_trip"] = settings_data.max_passengers_per_trip
 
     if update_data:
         await db.settings.update_one(
