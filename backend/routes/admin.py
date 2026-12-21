@@ -1,13 +1,17 @@
 """
 Admin routes (Dashboard, Users, Events, Transactions, Payouts, Settings, Transport)
 """
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Body, Depends, Query
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List
+import re
+import unicodedata
 import uuid
 
-from config import db, DAY_TO_WEEKDAY
+from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE, TRAIN_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
+from routes.tickets import scanner_validate_ticket
+from routes.transport import _get_default_ferry_schedule
 from services import get_admin_user, hash_password, generate_staff_password
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -22,19 +26,37 @@ async def get_admin_stats(admin: dict = Depends(get_admin_user)):
     total_organizers = await db.users.count_documents(
         {"role": {"$in": ["organizer", "ferry_organizer", "train_organizer"]}}
     )
+    total_customers = await db.users.count_documents({"role": "user"})
+    total_guests = await db.users.count_documents({"role": "guest"})
     total_events = await db.events.count_documents({})
-    
-    # Only fetch ticket_types field for revenue calculation (optimized projection)
-    all_events = await db.events.find({}, {"_id": 0, "ticket_types": 1}).to_list(1000)
-    total_revenue = 0
-    total_tickets_sold = 0
-    
-    for event in all_events:
-        for tt in event.get("ticket_types", []):
-            sold = tt.get("sold", 0)
-            total_tickets_sold += sold
-            total_revenue += sold * tt.get("price", 0)
-    
+    today = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
+    upcoming_events = await db.events.count_documents({"date": {"$gte": today}})
+
+    # Confirmed tickets only, for the three services. The figure used to come
+    # from the events' "sold" counters: train and ferry were missing, and seats
+    # merely held by an unpaid order were counted as sales.
+    tickets = await db.tickets.find(
+        {"status": {"$in": ["valid", "used"]}},
+        {"_id": 0, "type": 1, "price": 1, "event_id": 1, "event_title": 1},
+    ).to_list(None)
+    by_service = {name: {"tickets": 0, "revenue": 0} for name in ("event", "train", "ferry")}
+    by_event = {}
+    for ticket in tickets:
+        price = int(ticket.get("price") or 0)
+        kind = ticket.get("type") if ticket.get("type") in ("train", "ferry") else "event"
+        by_service[kind]["tickets"] += 1
+        by_service[kind]["revenue"] += price
+        if kind == "event":
+            row = by_event.setdefault(
+                ticket.get("event_id"),
+                {"_id": ticket.get("event_title"), "count": 0, "revenue": 0},
+            )
+            row["count"] += 1
+            row["revenue"] += price
+    total_tickets_sold = len(tickets)
+    total_revenue = sum(row["revenue"] for row in by_service.values())
+    revenue_by_event = sorted(by_event.values(), key=lambda row: -row["revenue"])[:5]
+
     commission_rate = 8.0
     settings = await db.settings.find_one({"type": "platform"}, {"_id": 0})
     if settings:
@@ -44,8 +66,9 @@ async def get_admin_stats(admin: dict = Depends(get_admin_user)):
         except (TypeError, ValueError):
             commission_rate = 8.0
     
-    platform_revenue = int(total_revenue * commission_rate / 100)
-    
+    # This rate applies to events; carriers have their own, set per service.
+    platform_revenue = int(by_service["event"]["revenue"] * commission_rate / 100)
+
     # Real gateway outcomes. None when no payment was ever attempted, so the
     # dashboard can say "no data" instead of showing a made-up rate.
     paid = await db.payments.count_documents({"status": "paid"})
@@ -61,8 +84,13 @@ async def get_admin_stats(admin: dict = Depends(get_admin_user)):
         "payments_to_reconcile": to_reconcile,
         "payment_success_rate": round(100 * paid / settled, 1) if settled else None,
         "total_users": total_users,
+        "total_customers": total_customers,
+        "total_guests": total_guests,
         "total_organizers": total_organizers,
         "total_events": total_events,
+        "upcoming_events": upcoming_events,
+        "by_service": by_service,
+        "revenue_by_event": revenue_by_event,
         "total_revenue": total_revenue,
         "platform_revenue": platform_revenue,
         "commission": platform_revenue,
@@ -100,7 +128,7 @@ async def create_organizer(data: OrganizerCreate, admin: dict = Depends(get_admi
     """Admin creates organizer account"""
     existing = await db.users.find_one({"$or": [{"email": data.email}, {"phone": data.phone}]})
     if existing:
-        raise HTTPException(status_code=400, detail="Email ou telephone deja utilise")
+        raise HTTPException(status_code=400, detail="Email ou téléphone déjà utilisé")
     
     org_id = str(uuid.uuid4())
     org_doc = {
@@ -130,8 +158,8 @@ async def delete_organizer(organizer_id: str, admin: dict = Depends(get_admin_us
     """Delete organizer"""
     result = await db.users.delete_one({"id": organizer_id, "role": "organizer"})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Organisateur non trouve")
-    return {"message": "Organisateur supprime"}
+        raise HTTPException(status_code=404, detail="Organisateur non trouvé")
+    return {"message": "Organisateur supprimé"}
 
 
 # ============== EVENT MANAGEMENT ==============
@@ -186,9 +214,9 @@ async def update_event_status(event_id: str, status: str = Query(...), admin: di
     
     result = await db.events.update_one({"id": event_id}, {"$set": {"status": status}})
     if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     
-    return {"message": f"Statut mis a jour: {status}"}
+    return {"message": f"Statut mis à jour: {status}"}
 
 
 @router.put("/events/{event_id}/featured")
@@ -196,9 +224,9 @@ async def toggle_event_featured(event_id: str, featured: bool = Query(...), admi
     """Toggle event featured status"""
     result = await db.events.update_one({"id": event_id}, {"$set": {"featured": featured}})
     if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     
-    return {"message": f"Mise a la une: {featured}"}
+    return {"message": f"Mise à la une: {featured}"}
 
 
 # ============== USER MANAGEMENT ==============
@@ -221,6 +249,18 @@ async def get_all_users(
         ]
     
     users = await db.users.find(query, {"_id": 0, "hashed_password": 0}).to_list(1000)
+
+    tickets = await db.tickets.find(
+        {"user_id": {"$in": [user["id"] for user in users]},
+         "status": {"$in": ["valid", "used"]}},
+        {"_id": 0, "user_id": 1, "price": 1},
+    ).to_list(50000)
+    bought = {}
+    for ticket in tickets:
+        count, spent = bought.get(ticket["user_id"], (0, 0))
+        bought[ticket["user_id"]] = (count + 1, spent + int(ticket.get("price") or 0))
+    for user in users:
+        user["tickets_purchased"], user["total_spent"] = bought.get(user["id"], (0, 0))
     return users
 
 
@@ -229,17 +269,17 @@ async def get_user_details(user_id: str, admin: dict = Depends(get_admin_user)):
     """Get user details with purchase history"""
     user = await db.users.find_one({"id": user_id}, {"_id": 0, "hashed_password": 0})
     if not user:
-        raise HTTPException(status_code=404, detail="Utilisateur non trouve")
+        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
     
-    tickets = await db.tickets.find({"user_id": user_id}, {"_id": 0}).to_list(100)
-    
-    total_spent = sum(t.get("price", 0) for t in tickets)
-    
+    tickets = await db.tickets.find(
+        {"user_id": user_id, "status": {"$in": ["valid", "used"]}}, {"_id": 0, "qr_code": 0}
+    ).sort("created_at", -1).to_list(100)
+
     return {
         **user,
         "tickets_count": len(tickets),
-        "total_spent": total_spent,
-        "recent_tickets": tickets[:10]
+        "total_spent": sum(t.get("price", 0) for t in tickets),
+        "purchase_history": tickets,
     }
 
 
@@ -248,13 +288,13 @@ async def set_user_commission(user_id: str, commission_rate: float = Query(...),
     """Set custom commission rate for an organizer"""
     user = await db.users.find_one({"id": user_id})
     if not user:
-        raise HTTPException(status_code=404, detail="Utilisateur non trouve")
+        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
     if user.get("role") != "organizer":
         raise HTTPException(status_code=400, detail="Commission uniquement pour les organisateurs")
     
     await db.users.update_one({"id": user_id}, {"$set": {"custom_commission": commission_rate}})
     
-    return {"message": f"Commission personnalisee: {commission_rate}%"}
+    return {"message": f"Commission personnalisée: {commission_rate}%"}
 
 
 # ============== TRANSACTIONS ==============
@@ -307,6 +347,17 @@ async def get_transactions(
         paid_count += 1
         paid_total += ticket.get("price", 0)
 
+    buyers = await db.users.find(
+        {"id": {"$in": list({t.get("user_id") for t in tickets})}},
+        {"_id": 0, "id": 1, "full_name": 1, "email": 1, "phone": 1},
+    ).to_list(1000)
+    buyers = {buyer["id"]: buyer for buyer in buyers}
+    for ticket in tickets:
+        buyer = buyers.get(ticket.get("user_id"), {})
+        ticket["amount"] = int(ticket.get("price") or 0)
+        ticket["buyer_name"] = buyer.get("full_name")
+        ticket["buyer_email"] = buyer.get("email") or buyer.get("phone")
+
     return {
         "transactions": tickets,
         "summary": by_method,
@@ -314,6 +365,21 @@ async def get_transactions(
         "total_amount": paid_total,
         "pending_count": sum(1 for t in tickets if t.get("status") == "pending"),
     }
+
+
+# ============== GATE CONTROL ==============
+
+@router.post("/scan")
+async def admin_scan_ticket(
+    ticket_id: str = Query(..., max_length=600),
+    admin: dict = Depends(get_admin_user),
+):
+    """Validate a ticket from its number or QR content, with the same rules as every gate."""
+    result = await scanner_validate_ticket(ticket_id)
+    if not result["valid"]:
+        status = 404 if result["status"] == "not_found" else 409
+        raise HTTPException(status_code=status, detail=result["message"])
+    return {"message": result["message"], "ticket": result["ticket"]}
 
 
 # ============== PAYOUTS ==============
@@ -358,12 +424,29 @@ async def update_payout_status(
     
     result = await db.payouts.update_one({"id": payout_id}, {"$set": update_data})
     if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Demande de retrait non trouvee")
+        raise HTTPException(status_code=404, detail="Demande de retrait non trouvée")
     
-    return {"message": f"Statut mis a jour: {status}"}
+    return {"message": f"Statut mis à jour: {status}"}
 
 
 # ============== PLATFORM SETTINGS ==============
+
+def _slug(name: str) -> str:
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+
+
+def _as_category(item) -> dict:
+    """Older documents hold plain names, the admin screen needs an id and a color."""
+    if isinstance(item, dict):
+        return item
+    return {"id": _slug(item), "name": item, "color": "#1746A2", "active": True}
+
+
+async def _stored_categories() -> list:
+    settings = await db.settings.find_one({"type": "platform"}, {"_id": 0}) or {}
+    return [_as_category(item) for item in settings.get("categories", [])]
+
 
 @router.get("/settings")
 async def get_platform_settings(admin: dict = Depends(get_admin_user)):
@@ -383,6 +466,7 @@ async def get_platform_settings(admin: dict = Depends(get_admin_user)):
         }
         await db.settings.insert_one({**settings})
 
+    settings["categories"] = [_as_category(item) for item in settings.get("categories", [])]
     if "terms_content" not in settings:
         settings["terms_content"] = settings.get("terms", "")
     if "legal_content" not in settings:
@@ -429,28 +513,35 @@ async def update_platform_settings(
             upsert=True
         )
     
-    return {"message": "Parametres mis a jour"}
+    return {"message": "Paramètres mis à jour"}
 
 
 @router.post("/settings/categories")
-async def add_category(category: str = Query(...), admin: dict = Depends(get_admin_user)):
+async def add_category(
+    name: str = Query(..., min_length=2, max_length=40),
+    color: str = Query("#1746A2", pattern=r"^#[0-9A-Fa-f]{6}$"),
+    admin: dict = Depends(get_admin_user),
+):
     """Add event category"""
+    category = {"id": _slug(name), "name": name.strip(), "color": color, "active": True}
+    categories = await _stored_categories()
+    if not category["id"] or any(item["id"] == category["id"] for item in categories):
+        raise HTTPException(status_code=400, detail="Cette catégorie existe déjà ou son nom est invalide")
     await db.settings.update_one(
-        {"type": "platform"},
-        {"$addToSet": {"categories": category}},
-        upsert=True
+        {"type": "platform"}, {"$set": {"categories": [*categories, category]}}, upsert=True
     )
-    return {"message": f"Categorie ajoutee: {category}"}
+    return {"message": f"Catégorie ajoutée : {category['name']}", "category": category}
 
 
-@router.delete("/settings/categories/{category}")
-async def delete_category(category: str, admin: dict = Depends(get_admin_user)):
+@router.delete("/settings/categories/{category_id}")
+async def delete_category(category_id: str, admin: dict = Depends(get_admin_user)):
     """Delete event category"""
-    await db.settings.update_one(
-        {"type": "platform"},
-        {"$pull": {"categories": category}}
-    )
-    return {"message": f"Categorie supprimee: {category}"}
+    categories = await _stored_categories()
+    kept = [item for item in categories if item["id"] != category_id]
+    if len(kept) == len(categories):
+        raise HTTPException(status_code=404, detail="Catégorie introuvable")
+    await db.settings.update_one({"type": "platform"}, {"$set": {"categories": kept}})
+    return {"message": "Catégorie supprimée"}
 
 
 # ============== TRANSPORT SETTINGS ==============
@@ -487,6 +578,9 @@ async def get_transport_settings(admin: dict = Depends(get_admin_user)):
         }
         await db.settings.insert_one({**settings})
 
+    # What the booking routes charge when nothing was ever saved.
+    settings.setdefault("train", {}).setdefault("price", TRAIN_PRICE)
+    settings.setdefault("ferry", {}).setdefault("passenger_price", FERRY_PASSENGER_PRICE)
     return settings
 
 
@@ -510,7 +604,7 @@ async def update_train_settings(
             upsert=True
         )
     
-    return {"message": "Parametres train mis a jour"}
+    return {"message": "Paramètres train mis à jour"}
 
 
 @router.put("/transport/ferry")
@@ -536,7 +630,7 @@ async def update_ferry_settings(
             upsert=True
         )
     
-    return {"message": "Parametres ferry mis a jour"}
+    return {"message": "Paramètres ferry mis à jour"}
 
 
 @router.get("/transport/ferry/schedule")
@@ -547,23 +641,14 @@ async def get_ferry_schedule(admin: dict = Depends(get_admin_user)):
     if settings and "ferry" in settings and "detailed_schedule" in settings["ferry"]:
         return {"schedule": settings["ferry"]["detailed_schedule"]}
     
-    # Default schedule (Obock only: Jeudi 9h/14h, Samedi 8h/13h)
-    default_schedule = [
-        {"day": "monday", "day_label": "Lundi", "active": False, "destination": None, "departure_time": None, "return_time": None},
-        {"day": "tuesday", "day_label": "Mardi", "active": False, "destination": None, "departure_time": None, "return_time": None},
-        {"day": "wednesday", "day_label": "Mercredi", "active": False, "destination": None, "departure_time": None, "return_time": None},
-        {"day": "thursday", "day_label": "Jeudi", "active": True, "destination": "Obock", "departure_time": "09:00", "return_time": "14:00"},
-        {"day": "friday", "day_label": "Vendredi", "active": False, "destination": None, "departure_time": None, "return_time": None},
-        {"day": "saturday", "day_label": "Samedi", "active": True, "destination": "Obock", "departure_time": "08:00", "return_time": "13:00"},
-        {"day": "sunday", "day_label": "Dimanche", "active": False, "destination": None, "departure_time": None, "return_time": None},
-    ]
-    
-    return {"schedule": default_schedule}
+    # The schedule the public site falls back on: showing another one here
+    # would overwrite the real crossings at the first save.
+    return {"schedule": _get_default_ferry_schedule()}
 
 
 @router.put("/transport/ferry/schedule")
 async def update_ferry_schedule(
-    schedule: List[dict],
+    schedule: List[dict] = Body(..., embed=True),
     admin: dict = Depends(get_admin_user)
 ):
     """Update ferry weekly schedule"""
@@ -573,7 +658,7 @@ async def update_ferry_schedule(
         upsert=True
     )
     
-    return {"message": "Planning ferry mis a jour"}
+    return {"message": "Planning ferry mis à jour"}
 
 
 # ============== TRANSPORT STAFF MANAGEMENT ==============
@@ -590,7 +675,7 @@ async def create_transport_staff(data: TransportStaffCreate, admin: dict = Depen
     """Create a transport staff account"""
     existing = await db.transport_staff.find_one({"username": data.username})
     if existing:
-        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est deja pris")
+        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est déjà pris")
     
     password = generate_staff_password()
     
@@ -601,6 +686,7 @@ async def create_transport_staff(data: TransportStaffCreate, admin: dict = Depen
         "password_hash": hash_password(password),
         "full_name": data.full_name,
         "role": data.role,
+        "transport_type": data.transport_type,
         "active": True,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
@@ -614,7 +700,7 @@ async def create_transport_staff(data: TransportStaffCreate, admin: dict = Depen
         "full_name": data.full_name,
         "role": data.role,
         "active": True,
-        "message": "Compte cree! Notez bien le mot de passe, il ne sera plus affiche."
+        "message": "Compte créé ! Notez bien le mot de passe, il ne sera plus affiché."
     }
 
 
@@ -623,7 +709,7 @@ async def update_transport_staff(staff_id: str, data: TransportStaffUpdate, admi
     """Update transport staff account"""
     staff = await db.transport_staff.find_one({"id": staff_id})
     if not staff:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
     
     update_data = {}
     if data.full_name is not None:
@@ -645,8 +731,8 @@ async def delete_transport_staff(staff_id: str, admin: dict = Depends(get_admin_
     """Delete transport staff account"""
     result = await db.transport_staff.delete_one({"id": staff_id})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
-    return {"message": "Compte staff supprime"}
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
+    return {"message": "Compte staff supprimé"}
 
 
 @router.post("/transport/staff/{staff_id}/reset-password")
@@ -654,7 +740,7 @@ async def reset_transport_staff_password(staff_id: str, admin: dict = Depends(ge
     """Reset transport staff password"""
     staff = await db.transport_staff.find_one({"id": staff_id})
     if not staff:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
     
     new_password = generate_staff_password()
     await db.transport_staff.update_one(
@@ -663,7 +749,7 @@ async def reset_transport_staff_password(staff_id: str, admin: dict = Depends(ge
     )
     
     return {
-        "message": "Mot de passe reinitialise",
+        "message": "Mot de passe réinitialisé",
         "new_password": new_password,
         "username": staff["username"]
     }
