@@ -272,9 +272,8 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
 15. ~~**Camera interdite au scanner**~~ : **corrige.** `Permissions-Policy`
    portait `camera=()` dans `backend/main.py` et dans Nginx. Garder
    `camera=(self)` aux deux endroits : un test le verifie.
-16. **Agents de transport sans connexion** : `/staff/login` ne lit que
-   `staff_accounts`, pas `transport_staff`. Le controle train et ferry passe par
-   `/scan`, public et sans authentification.
+16. **Depot public** : ne jamais y decrire une faille non encore corrigee en
+   production (documentation, commit, PR). Passer par un canal prive.
 
 ---
 
