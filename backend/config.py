@@ -99,6 +99,18 @@ if IS_PRODUCTION:
 TICKET_SIGNING_KEY = os.environ.get('TICKET_SIGNING_KEY', '').strip()
 
 ALGORITHM = "HS256"
+# Phone login has no OTP yet, so a phone number alone would be enough to open
+# someone else's account. Always off in production, whatever the env says.
+ALLOW_PASSWORDLESS_PHONE_LOGIN = (
+    False if IS_PRODUCTION
+    else _env_flag("ALLOW_PASSWORDLESS_PHONE_LOGIN", True)
+)
+# Without a live payment gateway, bookings issue "valid" tickets for free. That
+# is handy in development and must never happen in production.
+ALLOW_SIMULATED_PAYMENTS = (
+    False if IS_PRODUCTION
+    else _env_flag("ALLOW_SIMULATED_PAYMENTS", True)
+)
 ACCESS_TOKEN_EXPIRE_DAYS = 30
 STAFF_TOKEN_EXPIRE_HOURS = 24
 
