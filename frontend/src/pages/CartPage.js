@@ -1,143 +1,82 @@
-import { useNavigate } from 'react-router-dom';
-import { Trash2, ShoppingBag, ArrowRight, Ticket } from 'lucide-react';
-import { Button } from '../components/ui/button';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ShoppingCart, Trash2 } from 'lucide-react';
+import EmptyState from '../components/EmptyState';
+import { eventPath } from '../components/EventCard';
+import PriceLines from '../components/booking/PriceLines';
+import PromoField from '../components/booking/PromoField';
+import Steps from '../components/booking/Steps';
 import { useCart } from '../context/CartContext';
-import { toast } from 'sonner';
+import { apiError } from '../lib/apiError';
+import { formatDayLong, formatPrice, plural } from '../lib/format';
 
 const CartPage = () => {
-  const navigate = useNavigate();
-  const { cart, removeFromCart, loading } = useCart();
+  const { cart, loading, removeFromCart, applyPromoCode } = useCart();
+  const [failure, setFailure] = useState('');
+  const [removing, setRemoving] = useState('');
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('fr-DJ').format(price) + ' DJF';
-  };
-
-  const handleRemove = async (eventId, title) => {
+  const remove = async (item) => {
+    setRemoving(item.ticket_type_id);
+    setFailure('');
     try {
-      await removeFromCart(eventId);
-      toast.success(`${title} retiré du panier`);
+      await removeFromCart(item.event_id, item.ticket_type_id);
     } catch (error) {
-      toast.error('Erreur lors de la suppression');
+      setFailure(apiError(error, "Ce billet n'a pas pu être retiré. Réessayez."));
+    } finally {
+      setRemoving('');
     }
   };
 
-  if (loading) {
+  if (!cart.items.length) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-pulse text-green-400 font-unbounded">Chargement...</div>
-      </div>
-    );
-  }
-
-  if (cart.items.length === 0) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4">
-        <div className="panel p-12 rounded-2xl text-center max-w-md">
-          <ShoppingBag className="mx-auto text-gray-500 mb-6" size={64} />
-          <h2 className="font-unbounded font-bold text-2xl text-white mb-3">Panier vide</h2>
-          <p className="text-gray-400 mb-6">
-            Vous n'avez pas encore ajouté de billets à votre panier
-          </p>
-          <Button 
-            onClick={() => navigate('/')} 
-            className="bg-green-500 hover:bg-green-600 text-black" 
-            data-testid="browse-events-btn"
-          >
-            Parcourir les événements
-          </Button>
-        </div>
+      <div className="container-page py-12">
+        {loading ? (
+          <div className="h-64 animate-pulse rounded-2xl bg-secondary" role="status" aria-label="Chargement du panier" />
+        ) : (
+          <EmptyState icon={ShoppingCart} title="Votre panier est vide" action={<Link to="/events" className="btn btn-primary" data-testid="browse-events-btn">Voir les événements</Link>}>
+            Choisissez un événement pour réserver vos places.
+          </EmptyState>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen py-8 px-4">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white">
-            Votre Panier
-          </h1>
-          <span className="text-gray-400">
-            {cart.items.reduce((sum, item) => sum + item.quantity, 0)} article(s)
-          </span>
-        </div>
-
-        {/* Cart Items */}
-        <div className="space-y-4 mb-8">
+    <div className="container-page max-w-4xl py-8 md:py-12">
+      <Steps steps={['Panier', 'Paiement', 'Billets']} current={0} />
+      <h1 className="title-2 mt-8">Votre panier</h1>
+      <div className="mt-5 grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+        <ul className="surface divide-y divide-border">
           {cart.items.map((item) => (
-            <div
-              key={item.event_id}
-              className="panel p-4 rounded-xl flex gap-4"
-              data-testid={`cart-item-${item.event_id}`}
-            >
-              {/* Image */}
-              <img
-                src={item.event?.image_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?crop=entropy&cs=srgb&fm=jpg&q=85'}
-                alt={item.event?.title}
-                className="w-24 h-24 md:w-32 md:h-32 rounded-xl object-cover"
-              />
-
-              {/* Details */}
-              <div className="flex-1 min-w-0">
-                <h3 className="font-unbounded font-semibold text-white text-lg truncate">
-                  {item.event?.title}
-                </h3>
-                <p className="text-gray-400 text-sm mb-2">
-                  {item.event?.date}
-                </p>
-                <p className="text-gray-400 text-sm mb-2">
-                  {item.event?.venue}
-                </p>
-                <div className="flex items-center gap-4">
-                  <span className="text-white font-mono font-medium">
-                    {item.quantity} × {formatPrice(item.event?.price || 0)}
-                  </span>
-                </div>
+            <li key={`${item.event_id}-${item.ticket_type_id}`} className="flex items-start justify-between gap-4 p-5" data-testid={`cart-item-${item.ticket_type_id}`}>
+              <div>
+                <Link to={eventPath(item.event)} className="font-bold hover:text-primary">{item.event.title}</Link>
+                <p className="mt-0.5 text-sm text-muted-foreground">{formatDayLong(item.event.date)}{item.event.time && `, ${item.event.time}`}</p>
+                <p className="mt-2 text-sm font-semibold">{plural(item.quantity, 'place')} {item.ticket_type.name} à {formatPrice(item.ticket_type.price)}</p>
               </div>
-
-              {/* Actions */}
-              <div className="flex flex-col items-end justify-between">
-                <button
-                  onClick={() => handleRemove(item.event_id, item.event?.title)}
-                  className="p-2 text-gray-400 hover:text-red-400 transition-colors"
-                  data-testid={`remove-item-${item.event_id}`}
-                >
-                  <Trash2 size={20} />
-                </button>
-                <p className="font-mono font-bold text-white text-lg">
-                  {formatPrice(item.subtotal || 0)}
-                </p>
+              <div className="flex flex-col items-end gap-1">
+                <span className="amount">{formatPrice(item.subtotal)}</span>
+                <button type="button" onClick={() => remove(item)} disabled={removing === item.ticket_type_id} className="-mr-2 flex h-11 w-11 items-center justify-center rounded-xl text-destructive hover:bg-destructive/10 disabled:opacity-40" aria-label={`Retirer ${item.event.title}, ${item.ticket_type.name}`} data-testid={`remove-${item.ticket_type_id}`}><Trash2 size={18} /></button>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
-
-        {/* Summary */}
-        <div className="panel p-6 rounded-xl">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-gray-400">Sous-total</span>
-            <span className="text-white font-mono font-medium">{formatPrice(cart.total)}</span>
+        </ul>
+        <div className="space-y-5">
+          <PromoField
+            applied={cart.discount > 0 ? cart.promo_code : null}
+            onApply={async (code) => {
+              try {
+                await applyPromoCode(code);
+              } catch (error) {
+                throw new Error(apiError(error, "Ce code promo n'est pas valable."));
+              }
+            }}
+          />
+          <div className="surface p-5">
+            <PriceLines lines={[{ label: 'Sous-total', amount: cart.total }]} discount={cart.discount} total={cart.final_total} />
+            {failure && <p className="field-error" role="alert">{failure}</p>}
+            <Link to="/checkout" className="btn btn-primary mt-5 w-full" data-testid="checkout-btn">Passer au paiement <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
-          <div className="flex items-center justify-between mb-6 pb-6 border-b border-white/10">
-            <span className="text-gray-400">Frais de service</span>
-            <span className="text-green-400 font-medium">Gratuit</span>
-          </div>
-          <div className="flex items-center justify-between mb-6">
-            <span className="font-unbounded font-bold text-xl text-white">Total</span>
-            <span className="font-mono font-bold text-2xl text-green-400" data-testid="cart-total">
-              {formatPrice(cart.total)}
-            </span>
-          </div>
-          <Button
-            onClick={() => navigate('/checkout')}
-            className="w-full h-14 text-lg bg-green-500 hover:bg-green-600 text-black gap-2"
-            data-testid="checkout-btn"
-          >
-            <Ticket size={20} />
-            Procéder au paiement
-            <ArrowRight size={20} />
-          </Button>
         </div>
       </div>
     </div>
