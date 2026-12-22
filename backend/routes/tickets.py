@@ -1,7 +1,7 @@
 """
 Tickets routes
 """
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from datetime import datetime, timezone
 import base64
@@ -114,9 +114,8 @@ async def scanner_public_key():
     }
 
 
-@router.post("/scanner/validate")
-async def scanner_validate_ticket(qr_data: str = Query(...)):
-    """Public scanner endpoint for security personnel"""
+async def scanner_validate_ticket(qr_data: str):
+    """Gate rules behind `POST /admin/scan`; agents go through `/staff/scan`."""
     claims = parse_qr_payload(qr_data)
     if claims["signed"] and not claims["valid_signature"]:
         # A signed QR whose signature does not check out is a forgery: refuse it
@@ -215,38 +214,4 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
             "price": ticket["price"]
         },
         "color": "green"
-    }
-
-
-@router.get("/scanner/check/{qr_data}")
-async def scanner_check_ticket(qr_data: str):
-    """Check ticket without marking as used"""
-    claims = parse_qr_payload(qr_data)
-    if claims["signed"] and not claims["valid_signature"]:
-        return {"valid": False, "status": "forged", "message": "Billet non authentique"}
-    if claims["expired"]:
-        return {
-            "valid": False,
-            "status": "expired",
-            "message": f"Billet expiré depuis le {claims['expires']}",
-        }
-
-    ticket_id = claims["ticket_id"]
-    if not ticket_id:
-        return {"valid": False, "message": "Billet non trouvé"}
-
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
-    if not ticket:
-        return {"valid": False, "message": "Billet non trouvé"}
-    
-    return {
-        "valid": ticket["status"] == "valid",
-        "status": ticket["status"],
-        "ticket": {
-            "id": ticket["id"],
-            "event_title": ticket["event_title"],
-            "event_date": ticket["event_date"],
-            "ticket_type": ticket.get("ticket_type", "Standard"),
-            "passenger_name": ticket.get("passenger_name")
-        }
     }

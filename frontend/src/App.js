@@ -119,9 +119,6 @@ const StaffLoginPage = lazy(() =>
 const StaffScannerPage = lazy(() =>
   import(/* webpackChunkName: "scanner" */ "./pages/staff/StaffScannerPage")
 );
-const ScannerPage = lazy(() =>
-  import(/* webpackChunkName: "scanner" */ "./pages/ScannerPage")
-);
 
 // Shown while an area chunk is still on the wire, and while the session is
 // being restored. Identical markup in both cases, so a slow connection does
@@ -215,8 +212,8 @@ function AppRoutes() {
           <Route path="privacy" element={<Navigate to="/legal/privacy" replace />} />
         </Route>
         
-        {/* Scanner - Separate Public App */}
-        <Route path="/scan" element={<ScannerPage />} />
+        {/* Former scanner address: ticket control needs an agent account. */}
+        <Route path="/scan" element={<Navigate to="/controle" replace />} />
         
         {/* Protected User Routes */}
         <Route path="/" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
