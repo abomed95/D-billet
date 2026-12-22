@@ -58,7 +58,7 @@ const StaffLoginPage = () => {
               Connexion Staff
             </h1>
             <p className="text-muted-foreground text-sm">
-              Accès réservé aux agents de sécurité
+              Agents de contrôle : événements, train et ferry
             </p>
           </div>
 

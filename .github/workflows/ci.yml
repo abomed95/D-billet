@@ -55,6 +55,7 @@ jobs:
           backend/tests/test_qr.py
           backend/tests/test_security_and_booking.py
           backend/tests/test_spa.py
+          backend/tests/test_transport_control.py
           backend/tests/test_waafipay.py
 
   frontend:

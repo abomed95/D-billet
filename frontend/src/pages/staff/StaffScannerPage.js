@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { useStaffAuth } from '../../context/StaffAuthContext';
+import { STAFF_EVENTS_KEY, readStored, useStaffAuth, writeStored } from '../../context/StaffAuthContext';
 import { startQrScanner, warmUpDecoder } from '../../lib/qrScanner';
 import {
   countQueue, getDeviceId, getManifest, listQueue, queueScan,
@@ -30,6 +30,14 @@ const vibrate = (pattern) => {
     navigator.vibrate(VIBRATION_PATTERNS[pattern] || [100]);
   }
 };
+
+// The page's own scripts, so it can reopen offline. On a first visit they were
+// loaded before the service worker could keep them; asking again lets it.
+const keepPageFiles = () => Promise.all(
+  performance.getEntriesByType('resource')
+    .filter(({ name }) => name.startsWith(`${window.location.origin}/static/`))
+    .map(({ name }) => fetch(name).catch(() => null))
+);
 
 const StaffScannerPage = () => {
   const navigate = useNavigate();
@@ -124,16 +132,21 @@ const StaffScannerPage = () => {
 
 
   const fetchEvents = useCallback(async () => {
+    const show = (list) => {
+      setEvents(list);
+      if (list.length === 1) {
+        setSelectedEvent(list[0]);
+      }
+    };
     try {
       const response = await axios.get(`${API}/staff/events`, {
         headers: getAuthHeaders()
       });
-      setEvents(response.data);
-      if (response.data.length === 1) {
-        setSelectedEvent(response.data[0]);
-      }
+      writeStored(STAFF_EVENTS_KEY, response.data);
+      show(response.data);
     } catch (error) {
       console.error('Failed to fetch events:', error);
+      show(readStored(STAFF_EVENTS_KEY) || []);
     } finally {
       setLoadingEvents(false);
     }
@@ -145,6 +158,7 @@ const StaffScannerPage = () => {
       const response = await axios.get(`${API}/staff/events`, {
         headers: getAuthHeaders()
       });
+      writeStored(STAFF_EVENTS_KEY, response.data);
       const event = response.data.find(e => e.id === selectedEvent.id);
       if (event) {
         setStats({ entries: event.scanned_tickets, total: event.total_tickets });
@@ -164,6 +178,8 @@ const StaffScannerPage = () => {
 
   useEffect(() => {
     if (selectedEvent) {
+      // Last known figures first: offline, nothing else will come.
+      setStats({ entries: selectedEvent.scanned_tickets, total: selectedEvent.total_tickets });
       fetchStats();
       const interval = setInterval(fetchStats, 10000);
       return () => clearInterval(interval);
@@ -211,7 +227,7 @@ const StaffScannerPage = () => {
     setDownloadingManifest(true);
     try {
       const response = await axios.get(
-        `${API}/staff/manifest/${selectedEvent.id}`,
+        `${API}/staff/manifest/${encodeURIComponent(selectedEvent.id)}`,
         { params: selectedEvent.date ? { date: selectedEvent.date } : {},
           headers: getAuthHeaders() }
       );
@@ -221,8 +237,9 @@ const StaffScannerPage = () => {
       // Pull the decoder and the signature verifier down now: both arrive via
       // dynamic import, which cannot run once the device is offline.
       await Promise.all([warmUpDecoder(), warmUpVerifier()]);
+      await keepPageFiles();
     } catch (error) {
-      setSyncReport({ error: "Telechargement du manifeste impossible" });
+      setSyncReport({ error: "Téléchargement du manifeste impossible" });
     } finally {
       setDownloadingManifest(false);
     }
@@ -253,7 +270,7 @@ const StaffScannerPage = () => {
       });
       setOnline(true);
     } catch (error) {
-      setSyncReport({ error: 'Synchronisation impossible, file conservee' });
+      setSyncReport({ error: 'Synchronisation impossible, scans conservés sur cet appareil' });
       setOnline(false);
     } finally {
       setSyncing(false);
@@ -300,7 +317,7 @@ const StaffScannerPage = () => {
           ? 'already_scanned' : 'invalid'
       ),
       message: verdict.message,
-      details: 'Hors ligne - sera synchronise au retour du reseau',
+      details: verdict.ok ? 'Sera synchronisé au retour du réseau' : 'Vérifié hors ligne',
       client_name: verdict.holder || 'Client',
       ticket_type: verdict.ticketType || 'Standard',
       vibration: verdict.ok ? 'success' : 'error',
@@ -369,7 +386,7 @@ const StaffScannerPage = () => {
         status: 'error',
         message: error.response ? 'Erreur de connexion' : 'Hors ligne sans manifeste',
         details: error.response?.data?.detail
-          || 'Telechargez le manifeste avant le depart pour scanner hors ligne'
+          || 'Téléchargez le manifeste avant le départ pour scanner hors ligne'
       });
       setTimeout(() => {
         setScanResult(null);
@@ -407,6 +424,18 @@ const StaffScannerPage = () => {
         return { bg: 'bg-destructive', icon: XCircle };
     }
   };
+
+  const isTransport = !!staff?.transport_type;
+  let emptyMessage = isTransport
+    ? 'Sélectionnez un départ pour commencer'
+    : 'Sélectionnez un événement pour commencer';
+  if (loadingEvents) {
+    emptyMessage = 'Chargement...';
+  } else if (!events.length) {
+    emptyMessage = isTransport
+      ? 'Aucun billet confirmé pour les départs des 7 prochains jours'
+      : 'Aucun événement ne vous est affecté. Contactez votre organisateur.';
+  }
 
   if (loading) {
     return (
@@ -455,7 +484,7 @@ const StaffScannerPage = () => {
             <div className="flex items-center gap-3">
               <Ticket className="text-warning" size={20} />
               <span className="text-foreground font-medium">
-                {selectedEvent ? selectedEvent.title : 'Sélectionner un événement'}
+                {selectedEvent ? selectedEvent.title : (isTransport ? 'Sélectionner un départ' : 'Sélectionner un événement')}
               </span>
             </div>
             <ChevronDown className={`text-muted-foreground transition-transform ${showEventSelector ? 'rotate-180' : ''}`} size={20} />
@@ -479,7 +508,7 @@ const StaffScannerPage = () => {
                   }`}
                 >
                   <p className="text-foreground font-medium">{event.title}</p>
-                  <p className="text-muted-foreground text-sm">{event.date} • {event.venue}</p>
+                  <p className="text-muted-foreground text-sm">{[event.date, event.time, event.venue].filter(Boolean).join(' • ')}</p>
                 </button>
               ))}
             </div>
@@ -494,7 +523,7 @@ const StaffScannerPage = () => {
             <Ticket className="text-warning" size={20} />
             <div>
               <p className="text-foreground font-medium">{selectedEvent.title}</p>
-              <p className="text-muted-foreground text-sm">{selectedEvent.date}</p>
+              <p className="text-muted-foreground text-sm">{[selectedEvent.date, selectedEvent.time].filter(Boolean).join(' • ')}</p>
             </div>
           </div>
         </div>
@@ -606,7 +635,7 @@ const StaffScannerPage = () => {
         {!selectedEvent ? (
           <div className="text-center">
             <Ticket className="text-muted-foreground mx-auto mb-4" size={64} />
-            <p className="text-muted-foreground">Sélectionnez un événement pour commencer</p>
+            <p className="text-muted-foreground" data-testid="control-empty">{emptyMessage}</p>
           </div>
         ) : !scanning ? (
           <div className="text-center w-full max-w-xs">

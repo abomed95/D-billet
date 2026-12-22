@@ -24,10 +24,13 @@ class StaffLogin(BaseModel):
 
 class StaffResponse(BaseModel):
     id: str
-    organizer_id: str
+    # Transport agents created from the admin console belong to no organizer.
+    organizer_id: Optional[str] = None
     username: str
     full_name: str
     assigned_events: List[str] = []
+    # train, ferry or both; None for event staff.
+    transport_type: Optional[str] = None
     active: bool = True
     created_at: str
 

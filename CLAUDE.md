@@ -289,6 +289,16 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
    Le train n'a pas de limite par defaut (`train.max_passengers_per_trip`), a
    regler dans l'admin. Reste ouvert : une page de paiement hebergee abandonnee
    garde ses places tant que le paiement est `pending`.
+18. **Agents de controle** : un seul ecran, `/controle` (`/scan` y redirige).
+   Les agents d'evenement (`db.staff_accounts`) voient leurs evenements, les
+   agents de transport (`db.transport_staff`) les departs de leur service
+   (`train`, `ferry` ou `both`), d'aujourd'hui a J+7. Un depart est designe par
+   la meme cle que son compteur de places (`departure_key`), transmise dans le
+   champ `event_id` : scan, manifeste et synchronisation sont donc communs.
+   **Regle** : tout point d'entree qui valide un billet exige un compte (agent
+   ou admin), voir `test_transport_control.py`. L'identifiant est unique entre
+   les deux collections. Session et liste des departs sont gardees sur
+   l'appareil pour rouvrir l'ecran sans reseau.
 
 ---
 
@@ -299,5 +309,5 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
 2. **Conteneur unique Cloud Run ou Firebase Hosting + Cloud Run** ?
    Recommandation : garder le conteneur unique, deja valide.
 3. **Module bus** : dans le perimetre ou non ?
-4. **Role `controleur`** : renommer le module `staff` existant, ou l'enrichir
-   sous son nom actuel ?
+4. ~~**Role `controleur`**~~ : tranche, le module `staff` est enrichi sous son
+   nom actuel (section 7, points 4 et 18).

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from config import db
-from services import generate_staff_password, get_current_user, hash_password
+from services import generate_staff_password, get_current_user, hash_password, staff_username_taken
 
 router = APIRouter(prefix="/transport-organizer", tags=["Transport Organizer"])
 
@@ -903,8 +903,8 @@ async def create_transport_staff_account(
 ):
     transport_type = _transport_type_from_user(user, transport_type)
 
-    existing = await db.transport_staff.find_one({"username": data.username})
-    if existing:
+    username = data.username.strip().lower()
+    if await staff_username_taken(username):
         raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est déjà pris")
 
     if data.agency_id:
@@ -916,7 +916,7 @@ async def create_transport_staff_account(
         "id": str(uuid.uuid4()),
         "organizer_id": user["id"],
         "transport_type": transport_type,
-        "username": data.username.strip().lower(),
+        "username": username,
         "password_hash": hash_password(password),
         "full_name": data.full_name.strip(),
         "role": data.role,

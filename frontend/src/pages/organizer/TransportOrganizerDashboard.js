@@ -622,6 +622,9 @@ const TransportOrganizerDashboard = () => {
                   Username: <span className="text-foreground font-mono">{credentialsNotice.username}</span> | Password:{' '}
                   <span className="text-foreground font-mono">{credentialsNotice.password}</span>
                 </p>
+                <p className="text-muted-foreground text-sm mt-1">
+                  L'agent se connecte sur <span className="text-foreground">/controle</span>
+                </p>
               </div>
               <div className="flex gap-2">
                 <Button

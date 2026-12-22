@@ -12,7 +12,7 @@ from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE, TRAIN_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
 from routes.tickets import scanner_validate_ticket
 from routes.transport import MAX_FERRY_PASSENGERS, MAX_FERRY_VEHICLES, _get_default_ferry_schedule
-from services import get_admin_user, hash_password, generate_staff_password
+from services import get_admin_user, hash_password, generate_staff_password, staff_username_taken
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -678,8 +678,8 @@ async def get_transport_staff(admin: dict = Depends(get_admin_user)):
 @router.post("/transport/staff")
 async def create_transport_staff(data: TransportStaffCreate, admin: dict = Depends(get_admin_user)):
     """Create a transport staff account"""
-    existing = await db.transport_staff.find_one({"username": data.username})
-    if existing:
+    username = data.username.strip()
+    if await staff_username_taken(username):
         raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est déjà pris")
     
     password = generate_staff_password()
@@ -687,7 +687,7 @@ async def create_transport_staff(data: TransportStaffCreate, admin: dict = Depen
     staff_id = str(uuid.uuid4())
     staff_doc = {
         "id": staff_id,
-        "username": data.username,
+        "username": username,
         "password_hash": hash_password(password),
         "full_name": data.full_name,
         "role": data.role,
@@ -700,7 +700,7 @@ async def create_transport_staff(data: TransportStaffCreate, admin: dict = Depen
     
     return {
         "id": staff_id,
-        "username": data.username,
+        "username": username,
         "password": password,
         "full_name": data.full_name,
         "role": data.role,

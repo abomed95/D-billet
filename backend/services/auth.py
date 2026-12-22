@@ -151,6 +151,27 @@ async def get_organizer_user(user: dict = Depends(get_current_user)):
     return user
 
 
+def staff_services(staff: dict) -> list:
+    """Transport services an agent may control; empty for event staff."""
+    if not staff.get("is_transport"):
+        return []
+    # Agents created before the type was stored were not limited to one service.
+    kind = staff.get("transport_type") or "both"
+    return ["train", "ferry"] if kind == "both" else [kind]
+
+
+async def find_staff(query: dict) -> list:
+    """Matching agents, from event staff and from transport staff."""
+    event_staff = await db.staff_accounts.find(query, {"_id": 0}).to_list(10)
+    transport_staff = await db.transport_staff.find(query, {"_id": 0}).to_list(10)
+    return event_staff + [{**agent, "is_transport": True} for agent in transport_staff]
+
+
+async def staff_username_taken(username: str) -> bool:
+    """Both kinds of agents sign in on the same screen, so names are shared."""
+    return bool(await find_staff({"username": username}))
+
+
 async def get_current_staff(credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Authenticate staff member from JWT token"""
     try:
@@ -161,9 +182,10 @@ async def get_current_staff(credentials: HTTPAuthorizationCredentials = Depends(
         if staff_id is None or token_type != "staff":
             raise HTTPException(status_code=401, detail="Token staff invalide")
         
-        staff = await db.staff_accounts.find_one({"id": staff_id}, {"_id": 0})
-        if staff is None:
+        matches = await find_staff({"id": staff_id})
+        if not matches:
             raise HTTPException(status_code=401, detail="Compte staff non trouvé")
+        staff = matches[0]
         
         if not staff.get("active", True):
             raise HTTPException(status_code=403, detail="Compte staff désactivé")
