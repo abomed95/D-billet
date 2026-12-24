@@ -357,6 +357,20 @@ async def _sales(db):
         })
 
 
+def test_admin_lists_title_ferry_returns_in_their_direction(db):
+    run(_sales(db))
+    run(db.users.insert_one({"id": "u1", "full_name": "Omar"}))
+    run(db.tickets.update_one({"id": "t5"}, {"$set": {
+        "event_title": "Ferry Djibouti - Obock", "destination": "Obock", "trip_type": "retour"}}))
+    boss = {"id": "a", "role": "admin"}
+    sales = run(admin.get_transactions(boss, payment_method=None, days=30))["transactions"]
+    history = run(admin.get_user_details("u1", boss))["purchase_history"]
+    for rows in (sales, history):
+        titles = {row["id"]: row["event_title"] for row in rows}
+        assert titles["t5"] == "Ferry Obock - Djibouti" and titles["t1"] == "Concert"
+    assert next(row for row in sales if row["id"] == "t5")["buyer_name"] == "Omar"
+
+
 def test_admin_figures_only_count_confirmed_tickets_of_every_service(db):
     run(_sales(db))
     stats = run(admin.get_admin_stats({"id": "admin1", "role": "admin"}))

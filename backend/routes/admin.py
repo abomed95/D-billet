@@ -12,7 +12,7 @@ from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE, TRAIN_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
 from routes.tickets import scanner_validate_ticket
 from routes.transport import MAX_FERRY_PASSENGERS, MAX_FERRY_VEHICLES, _get_default_ferry_schedule
-from services import get_admin_user, hash_password, generate_staff_password, staff_username_taken
+from services import get_admin_user, hash_password, generate_staff_password, staff_username_taken, with_title
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -279,7 +279,7 @@ async def get_user_details(user_id: str, admin: dict = Depends(get_admin_user)):
         **user,
         "tickets_count": len(tickets),
         "total_spent": sum(t.get("price", 0) for t in tickets),
-        "purchase_history": tickets,
+        "purchase_history": [with_title(ticket) for ticket in tickets],
     }
 
 
@@ -359,7 +359,7 @@ async def get_transactions(
         ticket["buyer_email"] = buyer.get("email") or buyer.get("phone")
 
     return {
-        "transactions": tickets,
+        "transactions": [with_title(ticket) for ticket in tickets],
         "summary": by_method,
         "total_count": paid_count,
         "total_amount": paid_total,
