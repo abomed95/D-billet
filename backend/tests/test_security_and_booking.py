@@ -241,6 +241,14 @@ def test_the_ferry_organizer_opens_vehicle_sales(db, monkeypatch):
         console.VehiclePriceUpdate(vehicle_type="voiture", price=-1)
 
 
+@pytest.mark.parametrize("way,title", [
+    ("aller", "Ferry Djibouti - Tadjoura"), ("retour", "Ferry Tadjoura - Djibouti")])
+def test_a_ferry_ticket_is_stored_with_its_direction(db, way, title):
+    run(transport.book_ferry(ferry_booking(trip_type=way), USER))
+    ticket = run(db.tickets.find_one({}))
+    assert (ticket["event_title"], ticket["trip_type"]) == (title, way)
+
+
 def test_a_baby_travels_free_on_the_ferry(db):
     booking = ferry_booking(passengers=[
         {"full_name": "Parent", "phone": "77", "passport_or_cni": "X", "age": 30},

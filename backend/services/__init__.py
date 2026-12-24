@@ -20,7 +20,9 @@ from .qr import (
     parse_payload as parse_qr_payload,
     public_key_b64 as ticket_public_key,
 )
-from .passes import boarding_place, find_pass, find_vehicles, holder_of
+from .passes import (
+    boarding_place, ferry_title, find_pass, find_vehicles, holder_of, with_title,
+)
 from .rate_limit import rate_limited
 from .indexes import ensure_indexes, ensure_indexes_in_background
 from . import waafipay
@@ -35,7 +37,7 @@ __all__ = [
     'seed_demo_data',
     'slugify', 'generate_unique_event_slug', 'ensure_event_slug', 'event_public_url',
     'rate_limited',
-    'boarding_place', 'find_pass', 'find_vehicles', 'holder_of',
+    'boarding_place', 'ferry_title', 'with_title', 'find_pass', 'find_vehicles', 'holder_of',
     'build_qr_payload',
     'parse_qr_payload',
     'ticket_public_key',

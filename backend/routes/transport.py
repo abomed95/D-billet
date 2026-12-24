@@ -11,7 +11,7 @@ from config import db, FERRY_PASSENGER_PRICE, TRAIN_PRICE, DAY_TO_WEEKDAY
 from models import TrainBookingRequest
 from services.payment_guard import GATEWAY, resolve_payment_mode
 from services import (
-    build_qr_payload, departure_key, departure_usage, get_current_user,
+    build_qr_payload, departure_key, departure_usage, ferry_title, get_current_user,
     pay_with_waafi_wallet, reserve_departure, start_waafi_payment, waafipay,
 )
 
@@ -612,7 +612,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
             "id": ticket_id,
             "type": "ferry",
             "event_id": "ferry",
-            "event_title": f"Ferry Djibouti - {booking.destination}",
+            "event_title": ferry_title(booking.destination, booking.trip_type),
             "event_date": booking.date,
             "event_time": trip_time,
             "event_venue": "Port de Djibouti",
@@ -684,7 +684,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
         })
 
     if use_waafi:
-        description = f"D-Billet Ferry Djibouti - {booking.destination}"
+        description = f"D-Billet {ferry_title(booking.destination, booking.trip_type)}"
         if waafipay.is_api_configured():
             payment = await pay_with_waafi_wallet(
                 user=user,

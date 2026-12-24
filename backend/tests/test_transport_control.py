@@ -288,6 +288,17 @@ def test_the_ticket_names_the_side_it_leaves_from(car, monkeypatch, way, place):
     assert venues[OUT if way == "aller" else BACK] == place
 
 
+def test_the_title_follows_the_direction_even_on_tickets_already_sold(car):
+    run(car.tickets.update_many({"type": "ferry"}, {"$set": {
+        "event_title": "Ferry Djibouti - Obock", "user_id": "u1", "created_at": "2026-12-01"}}))
+    run(car.ferry_vehicles.update_one({"id": "car"}, {"$set": {"trip_type": "retour"}}))
+    titles = {t["id"]: t["event_title"] for t in run(ticket_routes.get_my_tickets(OWNER))}
+    there, home = "Ferry Djibouti - Obock", "Ferry Obock - Djibouti"
+    assert titles == {"out": there, "back": home, "car": home}
+    assert run(ticket_routes.get_ticket("back", OWNER))["event_title"] == home
+    assert run(find_pass("t1"))[0]["event_title"] == "train trip", "other services keep theirs"
+
+
 # ---------- every way to mark a ticket used needs an account ----------
 
 def test_validating_a_ticket_needs_an_account(db):

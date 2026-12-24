@@ -9,13 +9,25 @@ the scanners need no second code path.
 import config
 
 
+def ferry_title(destination: str, trip_type: str) -> str:
+    ends = ["Djibouti", destination or ""]
+    return "Ferry " + " - ".join(reversed(ends) if trip_type == "retour" else ends)
+
+
+def with_title(ticket: dict) -> dict:
+    """Return tickets sold earlier are stored under the title of the way out."""
+    if ticket.get("type") == "ferry" and ticket.get("destination"):
+        return {**ticket, "event_title": ferry_title(ticket["destination"], ticket.get("trip_type"))}
+    return ticket
+
+
 def vehicle_as_ticket(vehicle: dict) -> dict:
     """A ferry vehicle under the field names of a ticket."""
     return {
         **vehicle,
         "type": "ferry",
         "event_id": "ferry",
-        "event_title": f"Ferry Djibouti - {vehicle.get('destination') or ''}",
+        "event_title": ferry_title(vehicle.get("destination"), vehicle.get("trip_type")),
         "event_date": vehicle.get("date") or "",
         # Not stored on vehicles booked before they had a ticket of their own.
         "event_time": vehicle.get("event_time") or "",
@@ -28,7 +40,7 @@ async def find_pass(ticket_id: str):
     """(ticket, collection it is stored in), or (None, None)."""
     ticket = await config.db.tickets.find_one({"id": ticket_id}, {"_id": 0})
     if ticket:
-        return ticket, config.db.tickets
+        return with_title(ticket), config.db.tickets
     vehicle = await config.db.ferry_vehicles.find_one({"id": ticket_id}, {"_id": 0})
     if vehicle:
         return vehicle_as_ticket(vehicle), config.db.ferry_vehicles

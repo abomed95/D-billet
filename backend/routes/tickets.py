@@ -11,7 +11,7 @@ from urllib.parse import quote
 from config import APP_URL, db
 from services import (
     boarding_place, find_pass, find_vehicles, generate_ticket_pdf, get_current_user, holder_of,
-    parse_qr_payload, ticket_public_key,
+    parse_qr_payload, ticket_public_key, with_title,
 )
 
 router = APIRouter(tags=["Tickets"])
@@ -28,7 +28,7 @@ PUBLIC_TICKET_FIELDS = (
 async def get_my_tickets(user: dict = Depends(get_current_user)):
     tickets = await db.tickets.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
     vehicles = await find_vehicles({"user_id": user["id"]})
-    return sorted(tickets + vehicles, key=lambda t: t.get("created_at") or "", reverse=True)
+    return sorted([with_title(t) for t in tickets] + vehicles, key=lambda t: t.get("created_at") or "", reverse=True)
 
 
 @router.get("/tickets/{ticket_id}")

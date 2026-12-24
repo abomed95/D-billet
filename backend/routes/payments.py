@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 
 from config import ALLOW_SIMULATED_PAYMENTS, db, FRONTEND_URL, WAAFIPAY_PAYMENT_METHOD_ID
-from services import get_current_user, waafipay
+from services import get_current_user, waafipay, with_title
 from services.payments import resolve_waafi_payment
 
 logger = logging.getLogger(__name__)
@@ -97,7 +97,7 @@ async def get_payment(reference_id: str, user: dict = Depends(get_current_user))
         "tickets": [
             {
                 "id": t["id"],
-                "event_title": t.get("event_title"),
+                "event_title": with_title(t).get("event_title"),
                 "ticket_type": t.get("ticket_type"),
                 "status": t.get("status"),
                 "price": t.get("price"),
