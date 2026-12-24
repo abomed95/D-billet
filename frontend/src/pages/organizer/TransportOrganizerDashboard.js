@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import VehicleTypesPanel from '../../components/admin/VehicleTypesPanel';
 import axios from 'axios';
 import {
   Ship,
   Train,
   DollarSign,
   Users,
-  Car,
   TrendingUp,
   Calendar,
   Settings,
@@ -118,8 +118,6 @@ const TransportOrganizerDashboard = () => {
   const [childFreeAge, setChildFreeAge] = useState(10);
   const [maxPassengers, setMaxPassengers] = useState(150);
   const [maxVehicles, setMaxVehicles] = useState(20);
-  const [vehiclePrices, setVehiclePrices] = useState([]);
-  const [newVehicle, setNewVehicle] = useState('');
 
   const [trainPrice, setTrainPrice] = useState(500);
   const [trainDepartureTime, setTrainDepartureTime] = useState('06:00');
@@ -199,7 +197,6 @@ const TransportOrganizerDashboard = () => {
         setChildFreeAge(dashboard.settings.child_free_age || 10);
         setMaxPassengers(dashboard.settings.max_passengers_per_trip || 150);
         setMaxVehicles(dashboard.settings.max_vehicles_per_trip || 20);
-        setVehiclePrices(dashboard.settings.vehicle_types || []);
       } else {
         setTrainPrice(dashboard.settings.ticket_price || 500);
         setTrainDepartureTime(dashboard.settings.departure_time || '06:00');
@@ -267,43 +264,6 @@ const TransportOrganizerDashboard = () => {
         ),
       'Parametres train sauvegardes'
     );
-  };
-
-  const saveVehiclePrices = async () => {
-    await withSave(
-      () =>
-        axios.put(
-          `${API}/transport-organizer/ferry/vehicle-prices`,
-          vehiclePrices.map((vehicle) => ({
-            vehicle_type: vehicle.type,
-            price: Number(vehicle.price || 0),
-            name: vehicle.name,
-          })),
-          getAuthConfig()
-        ),
-      'Prix des véhicules mis à jour'
-    );
-  };
-
-  const updateVehiclePrice = (index, nextPrice) => {
-    const updated = [...vehiclePrices];
-    updated[index] = { ...updated[index], price: nextPrice };
-    setVehiclePrices(updated);
-  };
-
-  const addVehicleType = () => {
-    const name = newVehicle.trim();
-    const type = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (!type) {
-      toast.error('Indiquez un type de véhicule');
-      return;
-    }
-    if (vehiclePrices.some((vehicle) => vehicle.type === type)) {
-      toast.error('Ce type existe déjà');
-      return;
-    }
-    setVehiclePrices([...vehiclePrices, { type, name, price: '' }]);
-    setNewVehicle('');
   };
 
   const createAnnouncement = async () => {
@@ -926,72 +886,7 @@ const TransportOrganizerDashboard = () => {
                 </Button>
               </div>
 
-              {transportType === 'ferry' && (
-                <div>
-                  <h3 className="text-lg font-semibold text-foreground">Prix des véhicules</h3>
-                  <p className="mb-4 mt-1 text-sm text-muted-foreground">
-                    {vehiclePrices.length
-                      ? 'Un type sans prix, ou à 0 DJF, n\'est pas proposé aux clients.'
-                      : 'Aucun type de véhicule : les clients ne peuvent pas en réserver. Ajoutez-en un, puis son prix.'}
-                  </p>
-                  <div className="space-y-4">
-                    {vehiclePrices.map((vehicle, index) => (
-                      <div
-                        key={vehicle.type}
-                        className="flex items-center justify-between p-4 bg-muted rounded-lg"
-                      >
-                        <div className="flex items-center gap-3">
-                          <Car className="text-ferry" size={20} />
-                          <span className="text-foreground">{vehicle.name}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="number"
-                            min="0"
-                            step="1"
-                            aria-label={`Prix ${vehicle.name}`}
-                            value={vehicle.price}
-                            onChange={(event) => updateVehiclePrice(index, event.target.value)}
-                            className="w-32 bg-muted border-border text-foreground text-right"
-                          />
-                          <span className="text-muted-foreground">DJF</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <form
-                    className="mt-4 flex gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      addVehicleType();
-                    }}
-                  >
-                    <Input
-                      value={newVehicle}
-                      onChange={(event) => setNewVehicle(event.target.value)}
-                      maxLength={60}
-                      aria-label="Nouveau type de véhicule"
-                      placeholder="Nouveau type de véhicule"
-                      className="bg-muted border-border text-foreground"
-                      data-testid="new-vehicle-type"
-                    />
-                    <Button type="submit" variant="outline" data-testid="add-vehicle-type">Ajouter</Button>
-                  </form>
-                  <Button
-                    data-testid="save-vehicle-prices"
-                    onClick={saveVehiclePrices}
-                    disabled={saving}
-                    className="mt-6 bg-primary text-white"
-                  >
-                    {saving ? (
-                      <RefreshCw size={16} className="mr-2 animate-spin" />
-                    ) : (
-                      <Save size={16} className="mr-2" />
-                    )}
-                    Sauvegarder les prix
-                  </Button>
-                </div>
-              )}
+              {transportType === 'ferry' && <VehicleTypesPanel />}
             </div>
           )}
 

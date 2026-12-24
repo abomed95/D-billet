@@ -371,6 +371,35 @@ def test_admin_lists_title_ferry_returns_in_their_direction(db):
     assert next(row for row in sales if row["id"] == "t5")["buyer_name"] == "Omar"
 
 
+def test_admin_figures_include_ferry_vehicles(db):
+    run(_sales(db))
+    run(db.users.insert_one({"id": "u1", "full_name": "Omar", "role": "user"}))
+    now = transport.datetime.now(transport.timezone.utc).isoformat()
+    for vehicle_id, status in (("v1", "valid"), ("v2", "used"), ("v3", "pending"), ("v4", "cancelled")):
+        run(db.ferry_vehicles.insert_one({
+            "id": vehicle_id, "destination": "Obock", "trip_type": "retour", "vehicle_name": "4x4",
+            "plate_number": "1D1", "price": 7000, "status": status, "user_id": "u1",
+            "payment_method": "waafi", "created_at": now}))
+    boss = {"id": "a", "role": "admin"}
+    stats = run(admin.get_admin_stats(boss))
+    assert stats["by_service"]["ferry"] == {"tickets": 3, "revenue": 1100 + 14000}
+    assert (stats["total_tickets_sold"], stats["total_revenue"]) == (6, 17600)
+
+    sales = run(admin.get_transactions(boss, payment_method=None, days=30))
+    assert (sales["total_count"], sales["total_amount"], sales["pending_count"]) == (6, 17600, 2)
+    row = next(row for row in sales["transactions"] if row["id"] == "v1")
+    assert (row["event_title"], row["ticket_type"], row["amount"], row["buyer_name"]) == (
+        "Ferry Obock - Djibouti", "Véhicule - 4x4", 7000, "Omar")
+    waafi = run(admin.get_transactions(boss, payment_method="waafi", days=30))
+    assert waafi["summary"] == {"waafi": {"count": 2, "total": 14000}}
+
+    history = run(admin.get_user_details("u1", boss))
+    assert (history["tickets_count"], history["total_spent"]) == (6, 17600)
+    assert not any("qr_code" in row or "_id" in row for row in history["purchase_history"])
+    listed = run(admin.get_all_users(admin=boss, role=None, search=None))[0]
+    assert (listed["tickets_purchased"], listed["total_spent"]) == (6, 17600)
+
+
 def test_admin_figures_only_count_confirmed_tickets_of_every_service(db):
     run(_sales(db))
     stats = run(admin.get_admin_stats({"id": "admin1", "role": "admin"}))

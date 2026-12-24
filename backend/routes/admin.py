@@ -12,7 +12,7 @@ from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE, TRAIN_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
 from routes.tickets import scanner_validate_ticket
 from routes.transport import MAX_FERRY_PASSENGERS, MAX_FERRY_VEHICLES, _get_default_ferry_schedule
-from services import get_admin_user, hash_password, generate_staff_password, staff_username_taken, with_title
+from services import find_vehicles, get_admin_user, hash_password, generate_staff_password, staff_username_taken, with_title
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -39,6 +39,8 @@ async def get_admin_stats(admin: dict = Depends(get_admin_user)):
         {"status": {"$in": ["valid", "used"]}},
         {"_id": 0, "type": 1, "price": 1, "event_id": 1, "event_title": 1},
     ).to_list(None)
+    # Ferry vehicles are sold too, but stored in a collection of their own.
+    tickets += await find_vehicles({"status": {"$in": ["valid", "used"]}})
     by_service = {name: {"tickets": 0, "revenue": 0} for name in ("event", "train", "ferry")}
     by_event = {}
     for ticket in tickets:
@@ -255,6 +257,8 @@ async def get_all_users(
          "status": {"$in": ["valid", "used"]}},
         {"_id": 0, "user_id": 1, "price": 1},
     ).to_list(50000)
+    tickets += await find_vehicles(
+        {"user_id": {"$in": [user["id"] for user in users]}, "status": {"$in": ["valid", "used"]}})
     bought = {}
     for ticket in tickets:
         count, spent = bought.get(ticket["user_id"], (0, 0))
@@ -274,6 +278,8 @@ async def get_user_details(user_id: str, admin: dict = Depends(get_admin_user)):
     tickets = await db.tickets.find(
         {"user_id": user_id, "status": {"$in": ["valid", "used"]}}, {"_id": 0, "qr_code": 0}
     ).sort("created_at", -1).to_list(100)
+    tickets += await find_vehicles({"user_id": user_id, "status": {"$in": ["valid", "used"]}})
+    tickets.sort(key=lambda ticket: ticket.get("created_at") or "", reverse=True)
 
     return {
         **user,
@@ -325,6 +331,8 @@ async def get_transactions(
         query["payment_method"] = payment_method
     
     tickets = await db.tickets.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    tickets += await find_vehicles(query)
+    tickets.sort(key=lambda ticket: ticket.get("created_at") or "", reverse=True)
 
     # A ticket counts as real revenue only once it is paid. Reservations that
     # are still awaiting a WaafiPay confirmation ("pending") or were released
