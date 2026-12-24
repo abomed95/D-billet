@@ -13,11 +13,11 @@ from reportlab.pdfgen import canvas
 
 from .passes import boarding_place
 
-NAVY = HexColor("#101B35")
-GOLD = HexColor("#D6B56D")
+INK = HexColor("#0A0A0A")
+GOLD = HexColor("#D4AF37")
 WHITE = HexColor("#FFFFFF")
-SLATE = HexColor("#56627A")
-LINE = HexColor("#D5DBE6")
+GREY = HexColor("#55555E")
+LINE = HexColor("#D9D9DE")
 
 WIDTH, HEIGHT = 100 * mm, 200 * mm
 MARGIN = 10 * mm
@@ -64,16 +64,16 @@ def _draw_mark(p, x: float, y: float, unit: float) -> None:
     p.setFillColor(GOLD)
     for left, bottom, size in ((0, 4, 4), (4, 0, 4), (5.2, 5.4, 1.4), (1.4, 1.2, 1.4)):
         p.rect(x + left * unit, y + bottom * unit, size * unit, size * unit, fill=1, stroke=0)
-    p.setFillColor(NAVY)
+    p.setFillColor(INK)
     for left, bottom in ((1.3, 5.3), (5.3, 1.3)):
         p.rect(x + left * unit, y + bottom * unit, 1.4 * unit, 1.4 * unit, fill=1, stroke=0)
 
 
 def _field(p, label: str, value, x: float, y: float, width: float) -> None:
-    p.setFillColor(SLATE)
+    p.setFillColor(GREY)
     p.setFont("Helvetica", 7.5)
     p.drawString(x, y, label)
-    p.setFillColor(NAVY)
+    p.setFillColor(INK)
     p.setFont("Helvetica-Bold", 10.5)
     p.drawString(x, y - 4.6 * mm, _wrap(value or "-", "Helvetica-Bold", 10.5, width, 1)[0])
 
@@ -102,7 +102,7 @@ def generate_ticket_pdf(ticket: dict) -> BytesIO:
 
     # Header
     header = 52 * mm
-    p.setFillColor(NAVY)
+    p.setFillColor(INK)
     p.rect(0, HEIGHT - header, WIDTH, header, fill=1, stroke=0)
     _draw_mark(p, MARGIN, HEIGHT - 19 * mm, 1.15 * mm)
     p.setFillColor(WHITE)
@@ -151,10 +151,10 @@ def generate_ticket_pdf(ticket: dict) -> BytesIO:
     else:
         p.setStrokeColor(LINE)
         p.rect(left, y, size, size)
-    p.setFillColor(NAVY)
+    p.setFillColor(INK)
     p.setFont("Helvetica-Bold", 10)
     p.drawCentredString(WIDTH / 2, y - 4 * mm, f"Réf. {ticket_reference(ticket)}")
-    p.setFillColor(SLATE)
+    p.setFillColor(GREY)
     p.setFont("Helvetica", 7.5)
     p.drawCentredString(WIDTH / 2, y - 8.5 * mm, "Présentez ce QR code au contrôle. Il n'est valable qu'une fois.")
     p.drawCentredString(WIDTH / 2, 6 * mm, "Assistance : +253 77 69 48 12  -  contact@d-billet.com")
