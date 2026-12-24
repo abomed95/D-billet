@@ -6,7 +6,7 @@ import { CONTACT } from '../lib/contact';
 const AboutPage = () => (
   <>
     <Seo title="À propos" description="D-BILLET est la plateforme de billetterie numérique de Djibouti pour les événements, le train et le ferry, portée par AMD Digital." path="/a-propos" />
-    <PageHeader title="La billetterie numérique, pensée à Djibouti">Une seule plateforme pour sortir, voyager en train et traverser le golfe de Tadjoura.</PageHeader>
+    <PageHeader photo="train" title="La billetterie numérique, pensée à Djibouti">Une seule plateforme pour sortir, voyager en train et traverser le golfe de Tadjoura.</PageHeader>
     <div className="container-page section grid gap-12 lg:grid-cols-[1.4fr_1fr]">
       <div className="max-w-[68ch] space-y-9 leading-8 text-muted-foreground">
         <section><h2 className="title-3 text-foreground">Ce que nous faisons</h2><p className="mt-2">D-BILLET vend des billets d'événements, de train et de ferry, et les remet sous forme de QR code sur le téléphone du voyageur. Les organisateurs et les transporteurs y suivent leurs ventes et contrôlent les entrées.</p></section>

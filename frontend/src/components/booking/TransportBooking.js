@@ -378,7 +378,7 @@ const TransportBooking = ({ service, children }) => {
                               disabled={full}
                               onClick={() => setTrip(item)}
                               data-testid={`trip-${item.departure}-${item.arrival}`.replace(/\s/g, '-').toLowerCase()}
-                              className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border-2 p-5 text-left transition-colors ${full ? 'cursor-not-allowed border-border bg-muted text-muted-foreground' : selected ? 'border-primary bg-white' : 'border-border bg-white hover:border-input'}`}
+                              className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border-2 p-5 text-left transition-colors ${full ? 'cursor-not-allowed border-border bg-muted text-muted-foreground' : selected ? 'border-primary bg-card' : 'border-border bg-card hover:border-input'}`}
                             >
                               <span>
                                 <span className="flex items-center gap-2 text-lg font-bold">{item.departure} <ArrowRight size={18} aria-label="vers" /> {item.arrival}</span>

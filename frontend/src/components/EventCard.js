@@ -20,7 +20,7 @@ const EventCard = ({ event }) => {
     <Link to={eventPath(event)} className="surface lift group flex flex-col overflow-hidden" data-testid={`event-card-${event.id}`}>
       <div className="relative aspect-[16/10] overflow-hidden bg-event">
         <img
-          src={event.image_url || '/illustrations/event.svg'}
+          src={event.image_url || '/photos/event-800.jpg'}
           alt=""
           loading="lazy"
           className="lift-zoom h-full w-full object-cover"

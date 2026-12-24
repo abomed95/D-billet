@@ -415,13 +415,13 @@ const StaffScannerPage = () => {
     if (!scanResult) return {};
     switch (scanResult.status) {
       case 'valid':
-        return { bg: 'bg-success', icon: CheckCircle };
+        return { bg: 'bg-[#11734C]', icon: CheckCircle };
       case 'invalid':
-        return { bg: 'bg-destructive', icon: XCircle };
+        return { bg: 'bg-[#B91C1C]', icon: XCircle };
       case 'already_scanned':
-        return { bg: 'bg-warning', icon: AlertTriangle };
+        return { bg: 'bg-[#8A4B07]', icon: AlertTriangle };
       default:
-        return { bg: 'bg-destructive', icon: XCircle };
+        return { bg: 'bg-[#B91C1C]', icon: XCircle };
     }
   };
 
@@ -575,7 +575,7 @@ const StaffScannerPage = () => {
                 onClick={syncQueue}
                 disabled={syncing}
                 size="sm"
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
                 data-testid="sync-btn"
               >
                 <RefreshCw size={14} className={`mr-1 ${syncing ? 'animate-spin' : ''}`} />
@@ -644,8 +644,8 @@ const StaffScannerPage = () => {
               className="w-full h-40 bg-primary hover:bg-primary/90 rounded-3xl flex flex-col items-center justify-center gap-4"
               data-testid="start-scan-btn"
             >
-              <Camera size={64} className="text-white" />
-              <span className="text-xl font-bold text-white">SCANNER</span>
+              <Camera size={64} className="text-primary-foreground" />
+              <span className="text-xl font-bold text-primary-foreground">SCANNER</span>
             </Button>
             <p className="text-muted-foreground text-sm mt-4">
               Appuyez pour ouvrir la caméra
@@ -658,7 +658,7 @@ const StaffScannerPage = () => {
               <Button
                 variant={showManual ? "outline" : "default"}
                 onClick={() => setShowManual(false)}
-                className={!showManual ? "bg-primary text-white" : ""}
+                className={!showManual ? "bg-primary text-primary-foreground" : ""}
               >
                 <Camera size={18} className="mr-2" />
                 Caméra
@@ -669,7 +669,7 @@ const StaffScannerPage = () => {
                   setShowManual(true);
                   stopCamera();
                 }}
-                className={showManual ? "bg-primary text-white" : ""}
+                className={showManual ? "bg-primary text-primary-foreground" : ""}
               >
                 <QrCode size={18} className="mr-2" />
                 Manuel
@@ -692,7 +692,7 @@ const StaffScannerPage = () => {
                   <Button
                     type="submit"
                     disabled={processing || !manualCode.trim()}
-                    className="w-full mt-4 h-14 bg-primary hover:bg-primary/90 text-white font-bold"
+                    className="w-full mt-4 h-14 bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
                   >
                     {processing ? <RefreshCw className="animate-spin" size={24} /> : 'Valider'}
                   </Button>

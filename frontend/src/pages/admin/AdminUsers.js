@@ -139,14 +139,14 @@ const AdminUsers = () => {
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="panel">
-          <TabsTrigger value="all" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="all" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             Tous
           </TabsTrigger>
-          <TabsTrigger value="organizer" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="organizer" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             <Building size={16} className="mr-2" />
             Organisateurs
           </TabsTrigger>
-          <TabsTrigger value="user" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="user" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             <User size={16} className="mr-2" />
             Clients
           </TabsTrigger>
@@ -452,7 +452,7 @@ const AdminUsers = () => {
               <Button 
                 onClick={saveCommission} 
                 disabled={savingCommission}
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {savingCommission ? <Loader2 className="animate-spin" size={16} /> : 'Enregistrer'}
               </Button>

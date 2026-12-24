@@ -290,7 +290,7 @@ const AdminPayouts = () => {
                         setSelectedPayout(payout);
                         setActionType('approve');
                       }}
-                      className="bg-primary hover:bg-primary/90 text-white"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground"
                     >
                       <Check size={18} className="mr-2" />
                       Valider
@@ -337,7 +337,7 @@ const AdminPayouts = () => {
             <AlertDialogAction
               onClick={() => handleAction('completed')}
               disabled={processing}
-              className="bg-primary text-white hover:bg-primary/90"
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {processing ? <Loader2 className="animate-spin" size={16} /> : 'Confirmer le paiement'}
             </AlertDialogAction>
@@ -374,7 +374,7 @@ const AdminPayouts = () => {
             <AlertDialogAction
               onClick={() => handleAction('rejected')}
               disabled={processing || !notes}
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-primary-foreground hover:bg-destructive/90"
             >
               {processing ? <Loader2 className="animate-spin" size={16} /> : 'Rejeter'}
             </AlertDialogAction>

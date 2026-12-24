@@ -4,8 +4,8 @@
   "description": "Événements, train et ferry à Djibouti : réservez et gardez vos billets sur votre téléphone.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#101B35",
-  "theme_color": "#101B35",
+  "background_color": "#050505",
+  "theme_color": "#050505",
   "orientation": "any",
   "icons": [
     {

@@ -26,10 +26,10 @@ const HomeSearch = () => {
   };
 
   return (
-    <form onSubmit={submit} role="search" className="rounded-2xl bg-white p-3 text-foreground shadow-[0_30px_60px_-24px_rgba(11,19,40,0.65)] sm:p-4" data-testid="home-search">
+    <form onSubmit={submit} role="search" className="rounded-2xl bg-card p-3 text-foreground shadow-[0_30px_60px_-24px_rgba(0,0,0,0.65)] sm:p-4" data-testid="home-search">
       <div role="group" aria-label="Que voulez-vous réserver ?" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1 sm:inline-grid">
         {MODES.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)} data-testid={`search-${id}`} className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold transition-colors sm:px-5 ${mode === id ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+          <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)} data-testid={`search-${id}`} className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold transition-colors sm:px-5 ${mode === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
             <Icon size={18} aria-hidden="true" className="hidden min-[400px]:block" /> {label}
           </button>
         ))}

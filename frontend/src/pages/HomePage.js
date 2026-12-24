@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { ArrowRight, BadgeCheck, CalendarPlus, CreditCard, QrCode, ScanLine, ShieldCheck, Smartphone, WifiOff } from 'lucide-react';
+import Backdrop from '../components/Backdrop';
 import EmptyState from '../components/EmptyState';
 import EventCard, { eventPath } from '../components/EventCard';
 import FaqList from '../components/FaqList';
@@ -70,11 +71,12 @@ const Departures = ({ service, empty }) => {
 };
 
 const TransportPanel = ({ service, art, title, text, empty, cta }) => (
-  <article className="surface reveal overflow-hidden">
-    <img src={`/illustrations/${art}.svg`} alt="" loading="lazy" width="480" height="300" className="aspect-[16/7] w-full object-cover" />
-    <div className="p-5 sm:p-7">
+  <article className="surface reveal relative overflow-hidden">
+    {/* Photo on top only: the list of departures below needs a plain ground. */}
+    <Backdrop photo={art} fade="card" className="!bottom-auto h-56 sm:h-64" />
+    <div className="relative p-5 pt-24 sm:p-7 sm:pt-32">
       <h3 className="title-2 !text-2xl">{title}</h3>
-      <p className="mt-2 leading-7 text-muted-foreground">{text}</p>
+      <p className="mt-2 leading-7 text-white/85">{text}</p>
       <h4 className="mb-1 mt-5 text-sm font-bold">Prochains départs</h4>
       <Departures service={service} empty={empty} />
       <Link to={`/${service}`} className="btn btn-primary mt-5 w-full sm:w-auto">{cta}</Link>
@@ -165,25 +167,19 @@ const HomePage = () => {
         structuredData={structuredData}
       />
 
-      <section className="on-navy relative bg-navy text-white">
-        <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
-          <img src="/illustrations/hero.svg" alt="" fetchpriority="high" className="absolute bottom-0 left-0 hidden h-[400px] w-full object-cover object-[54%_100%] sm:block lg:h-[88%]" />
-        </div>
+      <section className="relative bg-navy text-white">
+        <Backdrop photo="event" priority fade="side" />
         <div className="container-page relative pb-10 pt-12 sm:pt-16 lg:pb-12 lg:pt-20">
           <p lang="en" className="text-[15px] font-semibold text-gold max-[380px]:text-sm sm:text-base">Every Journey. Every Experience. One Ticket.</p>
           <h1 className="mt-3 text-[clamp(1.85rem,9.2vw,2.5rem)] font-extrabold leading-[1.05] sm:text-6xl">
             <span className="block">Chaque trajet.</span>{' '}
             <span className="block">Chaque expérience.</span>{' '}
-            <span className="block">Un seul billet.</span>
+            <span className="block text-gold">Un seul billet.</span>
           </h1>
           <p className="mt-5 max-w-xl text-base leading-7 text-white/85 sm:text-lg sm:leading-8">
             Découvrez, réservez et vivez vos expériences avec D-BILLET, la billetterie pensée pour connecter Djibouti et le monde.
           </p>
-          <div className="relative h-[190px] sm:h-[250px]">
-            {/* On phones the art sits between the text and the form, whatever the form's height. */}
-            <img src="/illustrations/hero.svg" alt="" className="absolute -bottom-20 -left-4 h-[262px] w-[calc(100%+2rem)] max-w-none object-cover object-[52%_100%] sm:hidden" />
-          </div>
-          <div className="relative"><HomeSearch /></div>
+          <div className="mt-10 sm:mt-14"><HomeSearch /></div>
         </div>
       </section>
 
@@ -191,21 +187,19 @@ const HomePage = () => {
         <h2 id="services" className="title-2">Que réservez‑vous aujourd'hui ?</h2>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {SERVICES.map(({ to, art, title, text, cta }) => (
-            <Link key={to} to={to} className="surface lift reveal flex overflow-hidden sm:flex-col">
-              <div className="w-[124px] shrink-0 overflow-hidden sm:w-auto">
-                <img src={`/illustrations/${art}.svg`} alt="" loading="lazy" width="480" height="300" className="lift-zoom h-full w-full object-cover sm:aspect-[16/10]" />
-              </div>
-              <div className="flex flex-1 flex-col p-4 sm:p-5">
+            <Link key={to} to={to} className="surface lift reveal relative flex min-h-[190px] overflow-hidden hover:border-primary sm:min-h-[300px]">
+              <Backdrop photo={art} className="lift-zoom" />
+              <div className="relative flex flex-1 flex-col justify-end p-5">
                 <h3 className="title-3">{title}</h3>
-                <p className="mt-1 text-[15px] leading-6 text-muted-foreground">{text}</p>
-                <span className="mt-auto inline-flex items-center gap-1.5 pt-3 text-[15px] font-bold text-primary">{cta} <ArrowRight size={16} aria-hidden="true" /></span>
+                <p className="mt-1 text-[15px] leading-6 text-white/85">{text}</p>
+                <span className="inline-flex items-center gap-1.5 pt-3 text-[15px] font-bold text-primary">{cta} <ArrowRight size={16} aria-hidden="true" /></span>
               </div>
             </Link>
           ))}
         </div>
       </section>
 
-      <section className="section border-y border-border bg-white" aria-labelledby="events">
+      <section className="section border-y border-border bg-navy" aria-labelledby="events">
         <div className="container-page">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <h2 id="events" className="title-2">Événements à venir</h2>
@@ -259,14 +253,14 @@ const HomePage = () => {
         </div>
       </section>
 
-      <section className="section border-y border-border bg-white" aria-labelledby="how">
+      <section className="section border-y border-border bg-navy" aria-labelledby="how">
         <div className="container-page grid items-center gap-12 lg:grid-cols-[1.25fr_0.75fr]">
           <div>
             <h2 id="how" className="title-2">Votre billet en trois étapes</h2>
             <ol className="mt-8 space-y-7">
               {STEPS.map(([title, text], index) => (
                 <li key={title} className="flex gap-5">
-                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy text-lg font-extrabold text-gold">{index + 1}</span>
+                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-card text-lg font-extrabold text-gold">{index + 1}</span>
                   <div><h3 className="title-3">{title}</h3><p className="mt-1 max-w-lg leading-7 text-muted-foreground">{text}</p></div>
                 </li>
               ))}
@@ -288,8 +282,9 @@ const HomePage = () => {
         </div>
       </section>
 
-      <section className="on-navy bg-navy text-white" aria-labelledby="trust">
-        <div className="container-page section grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
+      <section className="relative border-y border-border" aria-labelledby="trust">
+        <Backdrop photo="ferry" />
+        <div className="container-page section relative grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <h2 id="trust" className="title-2">Un billet, une seule entrée</h2>
             <p className="mt-4 max-w-md leading-7 text-white/80">Chaque QR code est unique et ne passe qu'une fois au contrôle. Une copie ou une capture d'écran ne fait pas entrer une deuxième personne.</p>
@@ -330,17 +325,17 @@ const HomePage = () => {
       )}
 
       <section className="section container-page" aria-labelledby="organisers">
-        <div className="reveal grid overflow-hidden rounded-3xl bg-primary text-white md:grid-cols-[1.2fr_0.8fr]">
-          <div className="on-navy p-7 sm:p-12">
+        <div className="reveal relative overflow-hidden rounded-3xl border border-border">
+          <Backdrop photo="organizer" fade="side" />
+          <div className="relative p-7 sm:p-14">
             <h2 id="organisers" className="title-2">Faites grandir vos événements avec D-BILLET.</h2>
             <p className="mt-4 max-w-lg leading-7 text-white/85">Publiez votre événement, suivez les ventes en direct, créez des codes promo et contrôlez les entrées avec un simple téléphone.</p>
             <Link to="/organisateurs" className="btn btn-gold mt-7">Devenir organisateur</Link>
           </div>
-          <img src="/illustrations/event.svg" alt="" loading="lazy" className="hidden h-full w-full object-cover md:block" />
         </div>
       </section>
 
-      <section className="section border-t border-border bg-white" aria-labelledby="faq">
+      <section className="section border-t border-border bg-navy" aria-labelledby="faq">
         <div className="container-page grid gap-8 lg:grid-cols-[0.7fr_1.3fr]">
           <div>
             <h2 id="faq" className="title-2">Questions fréquentes</h2>

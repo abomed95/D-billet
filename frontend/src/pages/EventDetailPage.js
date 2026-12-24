@@ -118,7 +118,7 @@ const EventDetailPage = () => {
         <Link to="/events" className="link mb-5 inline-flex min-h-[44px] items-center gap-2"><ArrowLeft size={18} aria-hidden="true" /> Tous les événements</Link>
         <div className="grid items-start gap-8 lg:grid-cols-[1.4fr_1fr]">
           <div>
-            <img src={event.image_url || '/illustrations/event.svg'} alt={event.image_url ? `Affiche : ${event.title}` : ''} className="aspect-[16/9] w-full rounded-3xl bg-event object-cover" />
+            <img src={event.image_url || '/photos/event-800.jpg'} alt={event.image_url ? `Affiche : ${event.title}` : ''} className="aspect-[16/9] w-full rounded-3xl bg-event object-cover" />
             <p className="mt-6 font-semibold text-primary">{categoryLabel(event.category)}</p>
             <h1 className="title-1 mt-1">{event.title}</h1>
             <dl className="mt-5 space-y-3">

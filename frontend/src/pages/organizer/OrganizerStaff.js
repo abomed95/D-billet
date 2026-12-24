@@ -204,7 +204,7 @@ const OrganizerStaff = () => {
         </div>
         <Button
           onClick={() => setCreateModal(true)}
-          className="bg-primary hover:bg-primary/90 text-white gap-2"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
           data-testid="create-staff-btn"
         >
           <Plus size={20} />
@@ -272,7 +272,7 @@ const OrganizerStaff = () => {
           <div className="p-12 text-center">
             <Shield className="text-muted-foreground mx-auto mb-4" size={48} />
             <p className="text-muted-foreground mb-4">Aucun compte staff créé</p>
-            <Button onClick={() => setCreateModal(true)} className="bg-primary hover:bg-primary/90 text-white">
+            <Button onClick={() => setCreateModal(true)} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               Créer le premier compte
             </Button>
           </div>
@@ -360,7 +360,7 @@ const OrganizerStaff = () => {
                           }}
                           className={`px-3 py-1.5 rounded-lg text-sm transition-all ${
                             isAssigned
-                              ? 'bg-primary text-white font-medium'
+                              ? 'bg-primary text-primary-foreground font-medium'
                               : 'bg-muted text-muted-foreground hover:bg-muted'
                           }`}
                         >
@@ -493,7 +493,7 @@ const OrganizerStaff = () => {
               <Button 
                 onClick={handleCreateStaff}
                 disabled={saving}
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {saving ? <Loader2 className="animate-spin" size={16} /> : 'Créer le compte'}
               </Button>
@@ -566,7 +566,7 @@ const OrganizerStaff = () => {
 
             <Button 
               onClick={() => setCredentialsModal({ open: false, username: '', password: '' })}
-              className="w-full bg-primary hover:bg-primary/90 text-white"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               J'ai noté les identifiants
             </Button>
@@ -591,7 +591,7 @@ const OrganizerStaff = () => {
             <AlertDialogCancel>Annuler</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteStaff}
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-primary-foreground hover:bg-destructive/90"
             >
               Supprimer
             </AlertDialogAction>

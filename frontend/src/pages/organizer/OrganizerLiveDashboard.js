@@ -288,7 +288,7 @@ const OrganizerLiveDashboard = () => {
                       <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
                         idx === 0 ? 'bg-gold text-navy' :
                         idx === 1 ? 'bg-secondary text-foreground' :
-                        idx === 2 ? 'bg-train text-white' :
+                        idx === 2 ? 'bg-train text-primary-foreground' :
                         'bg-muted text-foreground'
                       }`}>
                         {idx + 1}

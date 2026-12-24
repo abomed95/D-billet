@@ -140,7 +140,7 @@ const OrganizerPromoCodes = () => {
           <h1 className="font-display font-bold text-2xl text-foreground">Codes Promo</h1>
           <p className="text-muted-foreground">Créez des codes pour vos affiliés et influenceurs</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-white gap-2">
+        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
           <Plus size={20} />
           Créer
         </Button>
@@ -288,7 +288,7 @@ const OrganizerPromoCodes = () => {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
+              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-primary-foreground">
                 {saving ? <Loader2 className="animate-spin" size={20} /> : 'Créer'}
               </Button>
             </div>

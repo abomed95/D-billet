@@ -76,7 +76,7 @@ const EventsPage = () => {
             : undefined
         }
       />
-      <PageHeader title={`${heading} à Djibouti`}>Trouvez votre prochaine sortie et réservez votre place en quelques minutes.</PageHeader>
+      <PageHeader photo="event" title={`${heading} à Djibouti`}>Trouvez votre prochaine sortie et réservez votre place en quelques minutes.</PageHeader>
 
       <div className="container-page py-8 md:py-10">
         <div className="grid gap-4 md:grid-cols-[1fr_220px]">

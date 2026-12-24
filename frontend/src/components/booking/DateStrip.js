@@ -17,9 +17,9 @@ const DateStrip = ({ days, value, onChange, onMore, loadingMore }) => (
           data-testid={`date-${day.date}`}
           className={`flex w-[68px] shrink-0 flex-col items-center rounded-xl border py-2.5 leading-tight transition-colors ${
             selected
-              ? 'border-primary bg-primary text-white'
+              ? 'border-primary bg-primary text-primary-foreground'
               : day.has_service
-                ? 'border-input bg-white hover:border-primary'
+                ? 'border-input bg-card hover:border-primary'
                 : 'cursor-not-allowed border-transparent bg-muted text-muted-foreground'
           }`}
         >

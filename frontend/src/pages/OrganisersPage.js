@@ -94,7 +94,7 @@ const RequestForm = () => {
 const OrganisersPage = () => (
   <>
     <Seo title="Organisateurs : vendez vos billets en ligne à Djibouti" description="Publiez votre événement sur D-BILLET : vente en ligne, codes promo, suivi des ventes et contrôle des entrées par QR code. Envoyez votre demande de partenariat." path="/organisateurs" />
-    <PageHeader title="Faites grandir vos événements avec D-BILLET." illustration="event">
+    <PageHeader title="Faites grandir vos événements avec D-BILLET." photo="organizer">
       <p>Vendez vos billets en ligne, suivez vos ventes et contrôlez les entrées avec un téléphone.</p>
       <a href="#demande" className="btn btn-gold mt-6">Devenir organisateur</a>
     </PageHeader>

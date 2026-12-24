@@ -102,7 +102,7 @@ const PWAInstallPrompt = () => {
 
   return (
     <div className="fixed bottom-20 left-1/2 z-[45] lg:bottom-6 w-[min(94vw,460px)] -translate-x-1/2 px-1">
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[0_24px_48px_-16px_rgba(16,27,53,0.35)]">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.35)]">
         <button
           onClick={dismiss}
           className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"

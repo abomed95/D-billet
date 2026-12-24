@@ -27,7 +27,7 @@ const MyTicketsPage = () => {
       )}
       <div role="group" aria-label="Filtrer les billets" className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1 sm:inline-grid sm:min-w-[320px]">
         {[['upcoming', 'À venir', upcoming.length], ['history', 'Historique', history.length]].map(([id, label, count]) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`min-h-[44px] rounded-lg px-4 text-sm font-bold ${tab === id ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground'}`} data-testid={`tab-${id}`}>{label} ({count})</button>
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`min-h-[44px] rounded-lg px-4 text-sm font-bold ${tab === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`} data-testid={`tab-${id}`}>{label} ({count})</button>
         ))}
       </div>
       <div className="mt-5">

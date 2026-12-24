@@ -25,7 +25,7 @@ const TrainBookingPage = () => (
         url: absoluteUrl('/train'),
       }}
     />
-    <PageHeader title="Train Djibouti – Ali Sabieh" illustration="train">
+    <PageHeader title="Train Djibouti – Ali Sabieh" photo="train">
       Choisissez votre date, ajoutez les voyageurs et recevez vos billets sur votre téléphone.
     </PageHeader>
     <TransportBooking service="train">

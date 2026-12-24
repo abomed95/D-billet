@@ -284,15 +284,15 @@ const AdminTransport = () => {
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="panel">
-          <TabsTrigger value="train" className="data-[state=active]:bg-primary data-[state=active]:text-white gap-2">
+          <TabsTrigger value="train" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2">
             <Train size={18} />
             Train
           </TabsTrigger>
-          <TabsTrigger value="ferry" className="data-[state=active]:bg-primary data-[state=active]:text-white gap-2">
+          <TabsTrigger value="ferry" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2">
             <Ship size={18} />
             Ferry
           </TabsTrigger>
-          <TabsTrigger value="staff" className="data-[state=active]:bg-primary data-[state=active]:text-white gap-2">
+          <TabsTrigger value="staff" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2">
             <Shield size={18} />
             Staff Transport
           </TabsTrigger>
@@ -348,7 +348,7 @@ const AdminTransport = () => {
                       saveTrainSettings({ departure_time: val });
                     }}
                     disabled={saving}
-                    className="bg-primary hover:bg-primary/90 text-white"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
                     {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   </Button>
@@ -406,7 +406,7 @@ const AdminTransport = () => {
               <Button 
                 onClick={saveFerrySchedule}
                 disabled={savingSchedule}
-                className="bg-primary hover:bg-primary/90 text-white gap-2"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
                 data-testid="save-ferry-schedule-btn"
               >
                 {savingSchedule ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
@@ -482,7 +482,7 @@ const AdminTransport = () => {
             </div>
             <Button
               onClick={() => setStaffModal({ open: true, mode: 'add' })}
-              className="bg-primary hover:bg-primary/90 text-white gap-2"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
             >
               <Plus size={18} />
               Créer un compte
@@ -515,7 +515,7 @@ const AdminTransport = () => {
               <div className="p-12 text-center">
                 <Shield className="text-muted-foreground mx-auto mb-4" size={48} />
                 <p className="text-muted-foreground mb-4">Aucun agent créé</p>
-                <Button onClick={() => setStaffModal({ open: true, mode: 'add' })} className="bg-primary hover:bg-primary/90 text-white">
+                <Button onClick={() => setStaffModal({ open: true, mode: 'add' })} className="bg-primary hover:bg-primary/90 text-primary-foreground">
                   Créer le premier agent
                 </Button>
               </div>
@@ -631,7 +631,7 @@ const AdminTransport = () => {
               <Button 
                 onClick={handleCreateStaff}
                 disabled={saving}
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {saving ? <Loader2 className="animate-spin" size={16} /> : 'Créer le compte'}
               </Button>
@@ -689,7 +689,7 @@ const AdminTransport = () => {
 
             <Button 
               onClick={() => setCredentialsModal({ open: false, username: '', password: '' })}
-              className="w-full bg-primary hover:bg-primary/90 text-white"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               J'ai noté les identifiants
             </Button>
@@ -712,7 +712,7 @@ const AdminTransport = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteStaff} className="bg-destructive text-white hover:bg-destructive/90">
+            <AlertDialogAction onClick={handleDeleteStaff} className="bg-destructive text-primary-foreground hover:bg-destructive/90">
               Supprimer
             </AlertDialogAction>
           </AlertDialogFooter>

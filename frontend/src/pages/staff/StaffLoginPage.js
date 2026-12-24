@@ -52,7 +52,7 @@ const StaffLoginPage = () => {
           {/* Logo */}
           <div className="text-center mb-8">
             <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-primary mb-4">
-              <Shield className="text-white" size={40} />
+              <Shield className="text-primary-foreground" size={40} />
             </div>
             <h1 className="font-display text-2xl font-bold text-foreground mb-2">
               Connexion Staff
@@ -105,7 +105,7 @@ const StaffLoginPage = () => {
             <Button
               type="submit"
               disabled={loading}
-              className="w-full h-14 bg-primary hover:bg-primary/90 text-white font-bold text-lg"
+              className="w-full h-14 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-lg"
               data-testid="staff-login-btn"
             >
               {loading ? (

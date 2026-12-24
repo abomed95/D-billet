@@ -174,7 +174,7 @@ const OrganizerFinances = () => {
         <Button 
           onClick={() => setIsModalOpen(true)}
           disabled={finances.available_balance < finances.min_withdrawal}
-          className="bg-primary hover:bg-primary/90 text-white gap-2"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
           data-testid="request-withdrawal-btn"
         >
           <ArrowUpRight size={18} />
@@ -375,7 +375,7 @@ const OrganizerFinances = () => {
               <Button 
                 type="submit" 
                 disabled={submitting || !withdrawalForm.amount || !withdrawalForm.account_info}
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {submitting ? <Loader2 className="animate-spin" size={20} /> : 'Confirmer'}
               </Button>

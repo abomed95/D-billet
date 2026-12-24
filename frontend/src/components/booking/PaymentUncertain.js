@@ -4,7 +4,7 @@ import { CONTACT } from '../../lib/contact';
 
 /** Replaces the pay button when nobody knows yet whether the wallet was debited. */
 const PaymentUncertain = ({ message, onRetry }) => (
-  <div className="rounded-2xl border-2 border-warning bg-white p-5" role="alert" data-testid="payment-uncertain">
+  <div className="rounded-2xl border-2 border-warning bg-card p-5" role="alert" data-testid="payment-uncertain">
     <h3 className="title-3">Paiement non confirmé</h3>
     <p className="mt-2 leading-7">{message || 'La connexion a été coupée pendant le paiement.'}</p>
     <p className="mt-2 leading-7">Avant de réessayer, vérifiez votre solde Waafi et vos billets, pour ne pas payer deux fois.</p>

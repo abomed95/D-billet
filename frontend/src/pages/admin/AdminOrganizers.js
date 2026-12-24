@@ -118,7 +118,7 @@ const AdminOrganizers = () => {
           <h1 className="font-display font-bold text-2xl text-foreground">Organisateurs</h1>
           <p className="text-muted-foreground">Gérez les comptes organisateurs</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-white gap-2">
+        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
           <Plus size={20} />
           Ajouter
         </Button>
@@ -247,7 +247,7 @@ const AdminOrganizers = () => {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
+              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-primary-foreground">
                 {saving ? <Loader2 className="animate-spin" size={20} /> : 'Créer'}
               </Button>
             </div>
@@ -269,7 +269,7 @@ const AdminOrganizers = () => {
             <AlertDialogCancel>Annuler</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => handleDelete(deleteConfirm?.id)}
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-primary-foreground hover:bg-destructive/90"
             >
               Supprimer
             </AlertDialogAction>

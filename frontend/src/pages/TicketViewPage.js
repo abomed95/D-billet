@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { QRCodeSVG } from 'qrcode.react';
 import { ArrowLeft, Download, MessageCircle, Share2, TicketX, WifiOff } from 'lucide-react';
+import Backdrop from '../components/Backdrop';
 import { toast } from 'sonner';
 import EmptyState from '../components/EmptyState';
 import { useAuth } from '../context/AuthContext';
@@ -95,10 +96,12 @@ const TicketViewPage = () => {
       <Link to={user ? '/my-tickets' : '/'} className="link inline-flex min-h-[44px] items-center gap-2" data-testid="back-btn"><ArrowLeft size={18} aria-hidden="true" /> {user ? 'Mes billets' : 'Accueil'}</Link>
       {state === 'offline' && <p className="notice my-3 notice-warning" role="status"><WifiOff size={20} aria-hidden="true" className="mt-0.5 shrink-0" /> Billet affiché depuis votre téléphone. Son statut sera actualisé à la prochaine connexion.</p>}
 
-      <article className="mt-2 overflow-hidden rounded-3xl bg-white shadow-[0_24px_48px_-24px_rgba(16,27,53,0.35)]" data-testid="ticket-card" data-status={status}>
-        <header className={`${service.bg} p-6 text-white`}>
-          <p className="flex items-center gap-2 font-semibold"><service.icon size={18} aria-hidden="true" /> {service.label}</p>
-          <h1 className="mt-2 text-2xl font-extrabold leading-tight">{ticket.event_title}</h1>
+      <article className="mt-2 overflow-hidden rounded-3xl bg-card shadow-[0_24px_48px_-24px_rgba(0,0,0,0.35)]" data-testid="ticket-card" data-status={status}>
+        <header className="relative p-6">
+          <Backdrop photo={service.id} priority />
+          <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1.5 ${service.bg}`} />
+          <p className={`relative flex items-center gap-2 font-semibold ${service.text}`}><service.icon size={18} aria-hidden="true" /> {service.label}</p>
+          <h1 className="relative mt-2 text-2xl font-extrabold leading-tight">{ticket.event_title}</h1>
         </header>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4 p-6 pb-4">
           <Info label="Date" wide>{formatDayLong(ticket.event_date)}</Info>

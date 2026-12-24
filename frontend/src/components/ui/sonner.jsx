@@ -2,7 +2,7 @@ import { Toaster as Sonner, toast } from "sonner"
 
 const Toaster = (props) => (
   <Sonner
-    theme="light"
+    theme="dark"
     position="top-center"
     richColors
     closeButton

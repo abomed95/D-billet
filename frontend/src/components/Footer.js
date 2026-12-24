@@ -12,10 +12,10 @@ const COLUMNS = [
 const SOCIAL_ICONS = { Facebook, Instagram };
 
 const Footer = () => (
-  <footer className="on-navy bg-navy text-white">
+  <footer className="bg-navy text-white">
     <div className="container-page grid gap-10 py-14 lg:grid-cols-[1.3fr_2.7fr]">
       <div>
-        <Link to="/" aria-label="D-BILLET, accueil"><Logo onNavy /></Link>
+        <Link to="/" aria-label="D-BILLET, accueil"><Logo /></Link>
         <p lang="en" className="mt-4 font-semibold text-gold">Every Journey. Every Experience. One Ticket.</p>
         <address className="mt-5 space-y-1 text-[15px] not-italic text-white/80">
           <a href={CONTACT.phoneHref} className="flex min-h-[44px] items-center gap-2.5 hover:text-white"><Phone size={17} aria-hidden="true" /> {CONTACT.phone}</a>

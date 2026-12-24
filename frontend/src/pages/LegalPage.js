@@ -72,7 +72,7 @@ const LegalPage = ({ page: fixedPage }) => {
             <Link key={key} to={item.path} aria-current={key === page ? 'page' : undefined} className={`flex min-h-[44px] shrink-0 items-center rounded-xl px-3.5 text-[15px] font-semibold ${key === page ? 'bg-accent text-primary' : 'text-muted-foreground hover:bg-secondary'}`}>{item.title}</Link>
           ))}
         </nav>
-        <article className="max-w-[70ch] leading-8 text-[#33405C]">
+        <article className="max-w-[70ch] leading-8 text-white/85">
           {content ? (
             parse(content.content).map((block, index) => {
               if (block.tag === 'h1') return null; // already the page title

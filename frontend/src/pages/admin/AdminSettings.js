@@ -127,19 +127,19 @@ const AdminSettings = () => {
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="panel flex-wrap">
-          <TabsTrigger value="general" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="general" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             <Settings size={16} className="mr-2" />
             Général
           </TabsTrigger>
-          <TabsTrigger value="categories" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="categories" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             <Tag size={16} className="mr-2" />
             Catégories
           </TabsTrigger>
-          <TabsTrigger value="content" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="content" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             <FileText size={16} className="mr-2" />
             Contenu
           </TabsTrigger>
-          <TabsTrigger value="banner" className="data-[state=active]:bg-primary data-[state=active]:text-white">
+          <TabsTrigger value="banner" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
             <Megaphone size={16} className="mr-2" />
             Bannière
           </TabsTrigger>
@@ -172,7 +172,7 @@ const AdminSettings = () => {
                       saveSettings('commission_rate', val);
                     }}
                     disabled={saving}
-                    className="bg-primary hover:bg-primary/90 text-white"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
                     {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   </Button>
@@ -199,7 +199,7 @@ const AdminSettings = () => {
                       saveSettings('min_withdrawal', val);
                     }}
                     disabled={saving}
-                    className="bg-primary hover:bg-primary/90 text-white"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
                     {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   </Button>
@@ -244,7 +244,7 @@ const AdminSettings = () => {
               <h3 className="font-semibold text-lg text-foreground">Catégories d'Événements</h3>
               <Button 
                 onClick={() => setCategoryModal(true)}
-                className="bg-primary hover:bg-primary/90 text-white gap-2"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
               >
                 <Plus size={18} />
                 Ajouter
@@ -301,7 +301,7 @@ const AdminSettings = () => {
                 saveSettings('terms_content', val);
               }}
               disabled={saving}
-              className="mt-4 bg-primary hover:bg-primary/90 text-white"
+              className="mt-4 bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save size={16} className="mr-2" />}
               Enregistrer
@@ -323,7 +323,7 @@ const AdminSettings = () => {
                 saveSettings('legal_content', val);
               }}
               disabled={saving}
-              className="mt-4 bg-primary hover:bg-primary/90 text-white"
+              className="mt-4 bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save size={16} className="mr-2" />}
               Enregistrer
@@ -363,7 +363,7 @@ const AdminSettings = () => {
                   saveSettings('banner_text', val);
                 }}
                 disabled={saving}
-                className="mt-4 bg-primary hover:bg-primary/90 text-white"
+                className="mt-4 bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save size={16} className="mr-2" />}
                 Enregistrer
@@ -408,7 +408,7 @@ const AdminSettings = () => {
                 <Input
                   value={newCategory.color}
                   onChange={(e) => setNewCategory({ ...newCategory, color: e.target.value })}
-                  placeholder="#1746A2"
+                  placeholder="#D4AF37"
                   className="flex-1"
                 />
               </div>
@@ -420,7 +420,7 @@ const AdminSettings = () => {
               <Button 
                 onClick={addCategory}
                 disabled={saving || !newCategory.name}
-                className="bg-primary hover:bg-primary/90 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {saving ? <Loader2 className="animate-spin" size={16} /> : 'Ajouter'}
               </Button>

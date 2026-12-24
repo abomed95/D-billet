@@ -187,7 +187,7 @@ const OrganizerEvents = () => {
           <h1 className="font-display font-bold text-2xl text-foreground">Mes événements</h1>
           <p className="text-muted-foreground">{events.length} événement(s)</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-white gap-2">
+        <Button onClick={() => setIsModalOpen(true)} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
           <Plus size={20} />
           Créer
         </Button>
@@ -205,7 +205,7 @@ const OrganizerEvents = () => {
             <div key={event.id} className="panel p-4 rounded-xl">
               <div className="flex gap-4">
                 <img
-                  src={event.image_url || '/illustrations/event.svg'}
+                  src={event.image_url || '/photos/event-800.jpg'}
                   alt={event.title}
                   className="w-24 h-24 rounded-lg object-cover"
                 />
@@ -237,7 +237,7 @@ const OrganizerEvents = () => {
               <div className="mt-4 pt-4 border-t border-border flex justify-end">
                 <Button
                   onClick={() => navigate(`/organizer/live/${event.id}`)}
-                  className="bg-primary hover:bg-primary/90 text-white gap-2"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
                   data-testid={`live-dashboard-btn-${event.id}`}
                 >
                   <Activity size={18} />
@@ -450,7 +450,7 @@ const OrganizerEvents = () => {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
+              <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-primary-foreground">
                 {saving ? <Loader2 className="animate-spin" size={20} /> : 'Créer'}
               </Button>
             </div>

@@ -12,10 +12,10 @@ export const LogoMark = ({ className = 'h-8 w-8' }) => (
   </svg>
 );
 
-const Logo = ({ onNavy = false, className = '' }) => (
+const Logo = ({ className = '' }) => (
   <span className={`inline-flex items-center gap-2.5 ${className}`}>
-    <LogoMark className={`h-8 w-8 ${onNavy ? 'text-gold' : 'text-primary'}`} />
-    <span className={`text-xl font-extrabold tracking-[-0.03em] ${onNavy ? 'text-white' : 'text-navy'}`}>
+    <LogoMark className="h-8 w-8 text-gold" />
+    <span className="text-xl font-extrabold tracking-[-0.03em]">
       D-BILLET
     </span>
   </span>

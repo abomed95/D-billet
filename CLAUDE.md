@@ -116,7 +116,8 @@ GCP), `docs/`. **Ne pas deplacer cette arborescence** sans accord explicite.
   impose un rebuild, pas seulement un redeploiement.
 - `frontend/src/lib/api.js` expose `API_BASE` : c'est le point d'entree a
   privilegier (29 fichiers le contournent encore, voir l'audit section 5.3).
-- Design : theme clair, navy et bleu, or reserve aux fonds navy. Police
+- Design : theme sombre, noir et or (texte noir sur l'or), photos fondues
+  par `components/Backdrop`. Police
   **Manrope** auto-hebergee (un fichier woff2, prechargee). Jetons et classes
   dans `frontend/src/index.css`, regles dans `docs/DESIGN-SYSTEM.md`. Pas de
   bibliotheque d'animation, pas de flou d'arriere-plan.

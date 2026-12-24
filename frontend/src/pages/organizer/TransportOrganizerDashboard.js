@@ -567,7 +567,7 @@ const TransportOrganizerDashboard = () => {
                 <button
                   onClick={() => setTransportType('ferry')}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    transportType === 'ferry' ? 'bg-primary text-white' : 'text-muted-foreground'
+                    transportType === 'ferry' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
                   }`}
                 >
                   Ferry
@@ -575,7 +575,7 @@ const TransportOrganizerDashboard = () => {
                 <button
                   onClick={() => setTransportType('train')}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    transportType === 'train' ? 'bg-primary text-white' : 'text-muted-foreground'
+                    transportType === 'train' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
                   }`}
                 >
                   Train
@@ -693,7 +693,7 @@ const TransportOrganizerDashboard = () => {
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all whitespace-nowrap ${
-                activeTab === tab.id ? 'bg-primary text-white' : 'bg-muted text-muted-foreground hover:bg-muted'
+                activeTab === tab.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted'
               }`}
             >
               <tab.icon size={18} />
@@ -875,7 +875,7 @@ const TransportOrganizerDashboard = () => {
                 <Button
                   onClick={saveSettings}
                   disabled={saving}
-                  className="mt-6 bg-primary text-white"
+                  className="mt-6 bg-primary text-primary-foreground"
                 >
                   {saving ? (
                     <RefreshCw size={16} className="mr-2 animate-spin" />
@@ -1022,7 +1022,7 @@ const TransportOrganizerDashboard = () => {
                       }
                     />
                   </div>
-                  <Button onClick={createAnnouncement} disabled={saving} className="bg-primary text-white">
+                  <Button onClick={createAnnouncement} disabled={saving} className="bg-primary text-primary-foreground">
                     <Megaphone size={16} className="mr-2" /> Publier l annonce
                   </Button>
                 </div>
@@ -1128,7 +1128,7 @@ const TransportOrganizerDashboard = () => {
                       className="bg-muted border-border text-foreground"
                     />
                   </div>
-                  <Button onClick={createAgency} disabled={saving} className="bg-primary text-white">
+                  <Button onClick={createAgency} disabled={saving} className="bg-primary text-primary-foreground">
                     Créer l'agence
                   </Button>
                 </div>
@@ -1187,7 +1187,7 @@ const TransportOrganizerDashboard = () => {
                       </select>
                     </div>
                   </div>
-                  <Button onClick={createStaff} disabled={saving} className="bg-primary text-white hover:bg-primary/90">
+                  <Button onClick={createStaff} disabled={saving} className="bg-primary text-primary-foreground hover:bg-primary/90">
                     Créer le compte staff
                   </Button>
                 </div>
@@ -1432,7 +1432,7 @@ const TransportOrganizerDashboard = () => {
                       </select>
                     </div>
                   </div>
-                  <Button onClick={createPromoCode} disabled={saving} className="bg-primary text-white hover:bg-primary/90">
+                  <Button onClick={createPromoCode} disabled={saving} className="bg-primary text-primary-foreground hover:bg-primary/90">
                     Créer le code promo
                   </Button>
                 </div>

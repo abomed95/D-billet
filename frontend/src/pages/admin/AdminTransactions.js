@@ -130,7 +130,7 @@ const AdminTransactions = () => {
           </h1>
           <p className="text-muted-foreground">Tous les billets vendus sur la plateforme</p>
         </div>
-        <Button onClick={exportCSV} className="bg-primary hover:bg-primary/90 text-white gap-2">
+        <Button onClick={exportCSV} className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
           <Download size={18} />
           Exporter CSV
         </Button>

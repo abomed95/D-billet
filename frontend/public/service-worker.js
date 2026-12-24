@@ -4,7 +4,7 @@
 //   * /api/*           : network-only (never cached)
 //   * Static assets    : cache-first
 //   * Cross-origin     : passthrough (no caching, no interception of POST/PUT/etc.)
-const CACHE_VERSION = 'dbillet-cache-v6';
+const CACHE_VERSION = 'dbillet-cache-v7';
 // One page is kept for every offline navigation, and only ever this one: any
 // page visited last used to overwrite it, error pages included.
 const SHELL = '/index.html';

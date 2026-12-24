@@ -95,9 +95,9 @@ const MainLayout = () => {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <a href="#contenu" className="sr-only z-[80] rounded-xl bg-white px-4 py-3 font-bold text-primary focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Aller au contenu</a>
+      <a href="#contenu" className="sr-only z-[80] rounded-xl bg-card px-4 py-3 font-bold text-primary focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Aller au contenu</a>
 
-      <header className="sticky top-0 z-50 border-b border-border bg-white">
+      <header className="sticky top-0 z-50 border-b border-border bg-card">
         <div className="container-page flex h-16 items-center justify-between gap-4">
           <Link to="/" aria-label="D-BILLET, accueil"><Logo /></Link>
 
@@ -113,7 +113,7 @@ const MainLayout = () => {
             {cartCount > 0 && (
               <Link to="/cart" className="relative flex h-11 w-11 items-center justify-center rounded-xl hover:bg-muted" aria-label={`Panier, ${cartCount} billet${cartCount > 1 ? 's' : ''}`} data-testid="nav-cart">
                 <ShoppingCart size={21} aria-hidden="true" />
-                <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-white">{cartCount}</span>
+                <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">{cartCount}</span>
               </Link>
             )}
             {!user && <Link to="/auth" className="hidden h-11 items-center rounded-xl px-3.5 text-[15px] font-semibold hover:bg-muted lg:flex" data-testid="nav-login-desktop">Connexion</Link>}
@@ -133,7 +133,7 @@ const MainLayout = () => {
             </button>
 
             {menu && (
-              <div id="site-menu" ref={menuRef} className="absolute right-0 top-[56px] z-50 max-h-[calc(100vh-90px)] w-[min(320px,calc(100vw-2rem))] animate-fade-in overflow-y-auto rounded-2xl border border-border bg-white p-2 shadow-[0_24px_48px_-16px_rgba(16,27,53,0.35)]">
+              <div id="site-menu" ref={menuRef} className="absolute right-0 top-[56px] z-50 max-h-[calc(100vh-90px)] w-[min(320px,calc(100vw-2rem))] animate-fade-in overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.35)]">
                 {user && (
                   <div className="border-b border-border pb-2">
                     <div className="px-3 py-2">
@@ -174,7 +174,7 @@ const MainLayout = () => {
       {['/', '/my-tickets', '/compte'].includes(pathname) && <PWAInstallPrompt />}
       <div className="h-16 lg:hidden" aria-hidden="true" />
 
-      <nav aria-label="Raccourcis" className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white lg:hidden">
+      <nav aria-label="Raccourcis" className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card lg:hidden">
         <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
           {[...TABS, user
             ? { path: '/my-tickets', icon: Ticket, label: 'Billets', testId: 'nav-profile' }

@@ -152,7 +152,7 @@ const OrganizerDashboard = () => {
               variant={chartPeriod === 7 ? "default" : "outline"}
               size="sm"
               onClick={() => setChartPeriod(7)}
-              className={chartPeriod === 7 ? "bg-primary text-white" : ""}
+              className={chartPeriod === 7 ? "bg-primary text-primary-foreground" : ""}
             >
               7 jours
             </Button>
@@ -160,7 +160,7 @@ const OrganizerDashboard = () => {
               variant={chartPeriod === 30 ? "default" : "outline"}
               size="sm"
               onClick={() => setChartPeriod(30)}
-              className={chartPeriod === 30 ? "bg-primary text-white" : ""}
+              className={chartPeriod === 30 ? "bg-primary text-primary-foreground" : ""}
             >
               30 jours
             </Button>
@@ -187,12 +187,12 @@ const OrganizerDashboard = () => {
                 {/* Gradient definitions */}
                 <defs>
                   <linearGradient id="lineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#1746A2" />
-                    <stop offset="100%" stopColor="#2864D8" />
+                    <stop offset="0%" stopColor="#D4AF37" />
+                    <stop offset="100%" stopColor="#F4D03F" />
                   </linearGradient>
                   <linearGradient id="areaGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#1746A2" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="#1746A2" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.3" />
+                    <stop offset="100%" stopColor="#D4AF37" stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
@@ -231,8 +231,8 @@ const OrganizerDashboard = () => {
                         cx={x}
                         cy={y}
                         r="6"
-                        fill="#FFFFFF"
-                        stroke="#1746A2"
+                        fill="#171719"
+                        stroke="#D4AF37"
                         strokeWidth="2"
                         vectorEffect="non-scaling-stroke"
                       />

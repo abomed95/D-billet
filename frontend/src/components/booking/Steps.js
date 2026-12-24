@@ -15,7 +15,7 @@ const Steps = ({ steps, current }) => (
           >
             <span
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                done ? 'bg-success text-white' : active ? 'bg-primary text-white' : 'border border-input bg-white text-muted-foreground'
+                done ? 'bg-success text-primary-foreground' : active ? 'bg-primary text-primary-foreground' : 'border border-input bg-card text-muted-foreground'
               }`}
             >
               {done ? <Check size={16} aria-label="Terminé" /> : index + 1}

@@ -88,7 +88,7 @@ const FerryBookingPage = () => (
         url: absoluteUrl('/ferry'),
       }}
     />
-    <PageHeader title="Ferry vers Tadjoura et Obock" illustration="ferry">
+    <PageHeader title="Ferry vers Tadjoura et Obock" photo="ferry">
       Traversez le golfe de Tadjoura avec vos passagers et votre véhicule. Vos billets arrivent sur votre téléphone.
     </PageHeader>
     <TransportBooking service="ferry">

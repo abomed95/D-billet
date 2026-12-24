@@ -119,7 +119,7 @@ const OrganizerParticipants = () => {
         <Button 
           onClick={handleExport} 
           disabled={exporting || participants.length === 0}
-          className="bg-primary hover:bg-primary/90 text-white gap-2"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
           data-testid="export-btn"
         >
           <Download size={18} />
@@ -188,7 +188,7 @@ const OrganizerParticipants = () => {
               <div className="flex flex-col md:flex-row md:items-center gap-4">
                 {/* Avatar & Name */}
                 <div className="flex items-center gap-3 flex-1">
-                  <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center text-white font-bold text-lg">
+                  <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-bold text-lg">
                     {participant.buyer_name.charAt(0).toUpperCase()}
                   </div>
                   <div>

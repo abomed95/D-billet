@@ -9,38 +9,40 @@
 
 @layer base {
     :root {
-        --background: 216 33% 97%;          /* #F5F7FA */
-        --foreground: 222 54% 14%;          /* #101B35 navy */
-        --card: 0 0% 100%;
-        --card-foreground: 222 54% 14%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 222 54% 14%;
-        --primary: 219 75% 36%;             /* #1746A2 */
-        --primary-foreground: 0 0% 100%;
-        --secondary: 218 40% 94%;
-        --secondary-foreground: 222 54% 14%;
-        --muted: 216 33% 95%;
-        --muted-foreground: 218 17% 38%;    /* 6.4:1 on white */
-        --accent: 218 70% 95%;
-        --accent-foreground: 219 75% 30%;
-        --destructive: 0 72% 42%;
-        --destructive-foreground: 0 0% 100%;
-        --success: 158 75% 25%;
-        --warning: 30 90% 28%;
-        --border: 217 26% 88%;
-        --input: 217 22% 78%;
-        --ring: 220 70% 50%;                /* #2864D8 */
+        color-scheme: dark;                 /* native date fields, selects, scrollbars */
+
+        --background: 0 0% 2%;              /* #050505 */
+        --foreground: 240 5% 96%;
+        --card: 240 3% 9%;
+        --card-foreground: 240 5% 96%;
+        --popover: 240 3% 11%;
+        --popover-foreground: 240 5% 96%;
+        --primary: 46 65% 52%;              /* #D4AF37 gold */
+        --primary-foreground: 0 0% 4%;
+        --secondary: 240 3% 15%;
+        --secondary-foreground: 240 5% 96%;
+        --muted: 240 3% 13%;
+        --muted-foreground: 240 5% 70%;     /* 8:1 on cards */
+        --accent: 44 32% 13%;
+        --accent-foreground: 46 72% 66%;
+        --destructive: 0 90% 71%;
+        --destructive-foreground: 0 0% 4%;
+        --success: 142 58% 56%;
+        --warning: 36 95% 62%;
+        --border: 240 3% 18%;
+        --input: 240 4% 38%;
+        --ring: 46 65% 52%;
         --radius: 0.75rem;
 
-        --navy: 222 54% 14%;
-        --navy-raised: 222 45% 20%;
-        --gold: 41 57% 63%;                 /* #D6B56D, on navy only */
+        --navy: 240 6% 5%;                  /* band one step above the page */
+        --navy-raised: 240 4% 12%;
+        --gold: 46 65% 52%;
 
-        /* Service colours, each at least 5:1 on white */
-        --train: 24 72% 34%;                /* laterite */
-        --ferry: 193 82% 28%;               /* Gulf of Tadjoura */
-        --event: 219 75% 36%;
-        --leisure: 262 45% 42%;
+        /* Service colours, all readable on black, with black text on them */
+        --train: 50 100% 52%;               /* #FFD60A */
+        --ferry: 197 100% 70%;              /* #64D2FF */
+        --event: 46 65% 52%;
+        --leisure: 279 86% 72%;             /* #BF5AF2, lightened */
 
         --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
         --font-display: var(--font-sans);
@@ -73,9 +75,6 @@
         outline-offset: 2px;
     }
 
-    .on-navy :focus-visible {
-        outline-color: hsl(var(--gold));
-    }
 }
 
 @layer components {
@@ -119,7 +118,6 @@
 
     .surface {
         @apply rounded-2xl border border-border bg-card;
-        box-shadow: 0 1px 2px rgba(16, 27, 53, 0.04);
     }
 
     .surface-inset {
@@ -130,21 +128,35 @@
         @apply bg-navy text-white;
     }
 
+    /* Photos fade into the page, so the text over them stays readable. */
+    .fade-down {
+        background: linear-gradient(to bottom, rgba(5, 5, 5, 0.12), rgba(5, 5, 5, 0.72) 58%, rgba(5, 5, 5, 0.94));
+    }
+
+    /* Same, when the photo covers only the top of a card. */
+    .fade-card {
+        background: linear-gradient(to bottom, rgba(5, 5, 5, 0.12), rgba(15, 15, 16, 0.75) 60%, hsl(var(--card)) 96%);
+    }
+
+    .fade-side {
+        background: linear-gradient(to bottom, transparent 60%, #050505), linear-gradient(to right, rgba(5, 5, 5, 0.82), rgba(5, 5, 5, 0.1));
+    }
+
     /* Buttons. Minimum 48px tall: thumbs, gloves, moving ferries. */
     .btn {
         @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-bold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
     }
 
     .btn-primary {
-        @apply bg-primary text-white hover:bg-[#123A8A];
+        @apply bg-primary text-primary-foreground hover:bg-[#E3C04F];
     }
 
     .btn-secondary {
-        @apply border border-input bg-white text-foreground hover:border-primary hover:text-primary;
+        @apply border border-input bg-card text-foreground hover:border-primary hover:text-primary;
     }
 
     .btn-gold {
-        @apply bg-gold text-navy hover:bg-[#E2C687];
+        @apply bg-gold text-navy hover:bg-[#E3C04F];
     }
 
     .btn-ghost-navy {
@@ -162,7 +174,7 @@
 
     .field {
         /* 16px text: anything smaller makes iOS zoom in on focus. */
-        @apply block h-12 w-full min-w-0 rounded-xl border border-input bg-white px-3.5 text-base text-foreground transition-colors placeholder:text-[#7A869B] hover:border-[#9AA7BD] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25;
+        @apply block h-12 w-full min-w-0 rounded-xl border border-input bg-muted px-3.5 text-base text-foreground transition-colors placeholder:text-[#9A9AA3] hover:border-[#8A8A94] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25;
     }
 
     .field[aria-invalid='true'] {
@@ -183,12 +195,12 @@
 
     /* Selectable chips (dates, categories) */
     .chip {
-        @apply inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-input bg-white px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary;
+        @apply inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-input bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary;
     }
 
     .chip[aria-pressed='true'],
     .chip[aria-selected='true'] {
-        @apply border-primary bg-primary text-white;
+        @apply border-primary bg-primary text-primary-foreground;
     }
 
     /* Status */
@@ -196,9 +208,9 @@
         @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold;
     }
 
-    .badge-success { @apply bg-[#E3F4EC] text-success; }
-    .badge-warning { @apply bg-[#FDF0DC] text-warning; }
-    .badge-danger { @apply bg-[#FCE9E9] text-destructive; }
+    .badge-success { @apply bg-[#10281A] text-success; }
+    .badge-warning { @apply bg-[#33230B] text-warning; }
+    .badge-danger { @apply bg-[#371616] text-destructive; }
     .badge-neutral { @apply bg-secondary text-muted-foreground; }
 
     .notice {
@@ -206,9 +218,9 @@
     }
 
     .notice-info { @apply bg-accent text-accent-foreground; }
-    .notice-success { @apply bg-[#E3F4EC] text-success; }
-    .notice-warning { @apply bg-[#FDF0DC] text-warning; }
-    .notice-danger { @apply bg-[#FCE9E9] font-medium text-destructive; }
+    .notice-success { @apply bg-[#10281A] text-success; }
+    .notice-warning { @apply bg-[#33230B] text-warning; }
+    .notice-danger { @apply bg-[#371616] font-medium text-destructive; }
 
     /* The ticket edge: two notches and a dashed line between them. Parent sets
        the colour showing through the notches with --notch. */
@@ -237,7 +249,7 @@
 
     /* Navigation bars only: blur is costly on entry-level phones. */
     .glass {
-        @apply border-border bg-white;
+        @apply border-border bg-card;
     }
 }
 
@@ -268,7 +280,7 @@
     @media (hover: hover) {
         .lift:hover {
             transform: translateY(-3px);
-            box-shadow: 0 16px 32px -16px rgba(16, 27, 53, 0.28);
+            box-shadow: 0 16px 32px -16px rgba(212, 175, 55, 0.35);
         }
 
         .lift:hover .lift-zoom { transform: scale(1.04); }
