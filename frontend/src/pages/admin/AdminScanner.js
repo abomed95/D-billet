@@ -136,10 +136,10 @@ const AdminScanner = () => {
                         <p className="text-xs text-muted-foreground">Événement</p>
                         <p className="text-foreground font-semibold">{result.ticket.event_title}</p>
                       </div>
-                      {result.ticket.holder_name && (
+                      {result.ticket.passenger_name && (
                         <div>
                           <p className="text-xs text-muted-foreground">Titulaire</p>
-                          <p className="text-foreground font-semibold">{result.ticket.holder_name}</p>
+                          <p className="text-foreground font-semibold">{result.ticket.passenger_name}</p>
                         </div>
                       )}
                       <div>

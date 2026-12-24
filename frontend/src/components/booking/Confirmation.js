@@ -14,7 +14,7 @@ const Confirmation = ({ tickets = [], vehicles = [], amount, simulated, referenc
           {amount > 0 && !simulated ? 'Paiement confirmé' : 'Réservation confirmée'}
         </h1>
         <p className="mt-2 text-muted-foreground">
-          {plural(tickets.length, 'billet prêt', 'billets prêts')}
+          {plural(tickets.length + vehicles.length, 'billet prêt', 'billets prêts')}
           {amount > 0 && <> pour <strong className="amount text-foreground">{formatPrice(amount)}</strong></>}
           {simulated && ' (paiement simulé, environnement de test)'}
         </p>
@@ -33,9 +33,12 @@ const Confirmation = ({ tickets = [], vehicles = [], amount, simulated, referenc
           </li>
         ))}
         {vehicles.map((vehicle) => (
-          <li key={vehicle.id} className="flex min-h-[64px] items-center gap-3 px-5 py-3">
-            <Car size={20} aria-hidden="true" className="shrink-0 text-primary" />
-            <span><span className="block font-bold">{vehicle.type}, {vehicle.plate}</span><span className="block text-sm text-muted-foreground">Véhicule enregistré. Présentez le billet du conducteur au quai.</span></span>
+          <li key={vehicle.id}>
+            <Link to={`/ticket/${vehicle.id}`} className="flex min-h-[64px] items-center gap-3 px-5 py-3 hover:bg-muted" data-testid="confirmed-vehicle">
+              <Car size={20} aria-hidden="true" className="shrink-0 text-primary" />
+              <span className="flex-1"><span className="block font-bold">{vehicle.type}, {vehicle.plate}</span><span className="block text-sm text-muted-foreground">QR code du véhicule, à présenter au quai</span></span>
+              <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-primary" />
+            </Link>
           </li>
         ))}
       </ul>

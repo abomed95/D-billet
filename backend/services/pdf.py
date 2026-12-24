@@ -124,9 +124,10 @@ def generate_ticket_pdf(ticket: dict) -> BytesIO:
     y -= 14 * mm
     _field(p, "Lieu", ticket["event_venue"], MARGIN, y, inner)
     y -= 14 * mm
-    holder = ticket.get("passenger_name") or ticket.get("holder_name")
+    holder = ticket.get("plate_number") or ticket.get("passenger_name") or ticket.get("holder_name")
     if holder:
-        _field(p, "Voyageur" if ticket.get("type") else "Titulaire", holder, MARGIN, y, half - 3 * mm)
+        label = "Voyageur" if ticket.get("type") else "Titulaire"
+        _field(p, "Immatriculation" if ticket.get("plate_number") else label, holder, MARGIN, y, half - 3 * mm)
         _field(p, "Prix", format_price(ticket.get("price")), MARGIN + half, y, half)
     else:
         _field(p, "Prix", format_price(ticket.get("price")), MARGIN, y, half)

@@ -49,6 +49,8 @@ _INDEX_SPEC = {
         ([("service", 1), ("date", 1)], {}),
     ],
     "ferry_vehicles": [
+        ([("id", 1)], {}),
+        ([("user_id", 1)], {}),
         ([("date", 1)], {}),
     ],
     "scan_logs": [

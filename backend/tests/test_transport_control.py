@@ -27,7 +27,7 @@ from localdb import LocalAsyncDatabase  # noqa: E402
 from models import (  # noqa: E402
     BatchScanRequest, OfflineScan, ScanRequest, StaffCreate, StaffLogin, TransportStaffCreate,
 )
-from routes import admin, staff as staff_routes, transport_organizer  # noqa: E402
+from routes import admin, staff as staff_routes, tickets as ticket_routes, transport_organizer  # noqa: E402
 from services import build_qr_payload, hash_password  # noqa: E402
 
 DAY = (datetime.now(staff_routes.DJIBOUTI_TZ).date() + timedelta(days=1)).isoformat()
@@ -39,7 +39,7 @@ TRAIN = f"train:{DAY}"
 def db(monkeypatch):
     path = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
     database = LocalAsyncDatabase(path)
-    for module in (config, auth_service, admin, staff_routes, transport_organizer):
+    for module in (config, auth_service, admin, staff_routes, ticket_routes, transport_organizer):
         monkeypatch.setattr(module, "db", database)
     asyncio.run(_seed(database))
     yield database
@@ -185,6 +185,88 @@ def test_offline_round_trip_for_one_ferry_departure(db):
         offline("1", "out", OUT), offline("2", "back", OUT), offline("3", "t1", TRAIN)])
     result = run(staff_routes.staff_scans_batch(batch, staff=who))
     assert [r["status"] for r in result["results"]] == ["recorded", "wrong_event", "forbidden"]
+
+
+# ---------- ferry vehicles ----------
+
+OWNER = {"id": "u1", "role": "user"}
+
+
+@pytest.fixture
+def car(db):
+    """Stored the way vehicles were before they had a ticket: no departure time."""
+    run(db.ferry_vehicles.insert_one({
+        "id": "car", "date": DAY, "destination": "Obock", "trip_type": "aller", "price": 3000,
+        "vehicle_type": "car", "vehicle_name": "Voiture", "plate_number": "123D45",
+        "passenger_names": ["Ali"], "user_id": "u1", "status": "valid",
+        "qr_code_data": build_qr_payload("car", "ferry_vehicle", departure=DAY),
+        "created_at": "2026-12-01T00:00:00+00:00"}))
+    return db
+
+
+def car_status(db):
+    return run(db.ferry_vehicles.find_one({"id": "car"}))["status"]
+
+
+def test_the_customer_gets_a_ticket_for_the_vehicle(car):
+    mine = run(ticket_routes.get_my_tickets(OWNER))
+    assert [(t["id"], t["type"], t["event_date"], t["ticket_type"]) for t in mine] == [
+        ("car", "ferry", DAY, "Véhicule - Voiture")]
+    assert run(ticket_routes.get_my_tickets({"id": "u2"})) == []
+
+    view = run(ticket_routes.get_ticket_view("car"))
+    assert view["plate_number"] == "123D45" and view["qr_code_image"]
+    assert not {"user_id", "passenger_names"} & set(view), "the link gets forwarded"
+
+    assert run(ticket_routes.download_ticket_pdf("car", OWNER)).media_type == "application/pdf"
+    refused(ticket_routes.download_ticket_pdf("car", {"id": "u2", "role": "user"}), 403)
+
+
+def test_a_vehicle_boards_once_on_its_own_departure(car):
+    who = agent("ferry")
+    assert scan(who, "car", BACK)["message"] == "Mauvais départ"
+    assert car_status(car) == "valid"
+    first = scan(who, "car", OUT)
+    assert (first["status"], first["client_name"]) == ("valid", "123D45 - Ali")
+    assert car_status(car) == "used"
+    assert scan(who, "car", OUT)["status"] == "already_scanned"
+    refused(ticket_routes.get_ticket("car", {"id": "u2", "role": "user"}), 403)
+
+
+@pytest.mark.parametrize("status", ["pending", "cancelled"])
+def test_an_unpaid_vehicle_stays_on_the_quay(car, status):
+    run(car.ferry_vehicles.update_one({"id": "car"}, {"$set": {"status": status}}))
+    assert scan(agent("ferry"), "car", OUT)["status"] == "invalid"
+    assert run(ticket_routes.scanner_validate_ticket("DBILLET-car"))["valid"] is False
+    refused(ticket_routes.download_ticket_pdf("car", OWNER), 409)
+    assert car_status(car) == status
+
+
+def test_vehicles_count_in_the_departure_and_travel_in_the_manifest(car):
+    who = agent("ferry")
+    totals = {d["id"]: d["total_tickets"] for d in run(staff_routes.get_staff_events(who))}
+    assert totals == {OUT: 2, BACK: 1}
+    manifest = run(staff_routes.staff_manifest(OUT, staff=who))
+    assert {t["ticket_id"]: t["holder"] for t in manifest["tickets"]} == {
+        "out": "Passager out", "car": "123D45 - Ali"}
+    assert run(staff_routes.staff_manifest(BACK, staff=who))["count"] == 1
+    assert run(staff_routes.staff_manifest(TRAIN, staff=agent("train")))["count"] == 1
+
+
+def test_offline_vehicle_scans_sync_and_report_a_second_device(car):
+    def sync(scan_id, device):
+        batch = BatchScanRequest(scans=[OfflineScan(
+            scan_id=scan_id, ticket_id="car", event_id=OUT,
+            scanned_at=f"{DAY}T05:00:00+00:00", device_id=device)])
+        return run(staff_routes.staff_scans_batch(batch, staff=agent("ferry")))["results"][0]["status"]
+    assert [sync("1", "A"), sync("1", "A"), sync("2", "B")] == ["recorded", "duplicate", "conflict"]
+    assert car_status(car) == "used"
+
+
+def test_admin_can_validate_a_vehicle(car):
+    result = run(ticket_routes.scanner_validate_ticket("FERRY-VEH-car"))
+    assert result["valid"] and result["ticket"]["passenger_name"] == "123D45 - Ali"
+    assert run(ticket_routes.scanner_validate_ticket("FERRY-VEH-car"))["status"] == "already_used"
 
 
 # ---------- every way to mark a ticket used needs an account ----------

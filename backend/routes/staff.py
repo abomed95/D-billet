@@ -16,7 +16,10 @@ from models import (
 )
 from services import (
     departure_key,
+    find_pass,
     find_staff,
+    find_vehicles,
+    holder_of,
     parse_qr_payload,
     rate_limited,
     staff_services,
@@ -138,6 +141,8 @@ async def _upcoming_departures(staff: dict) -> list:
         {"_id": 0, "type": 1, "event_title": 1, "event_date": 1, "event_time": 1,
          "event_venue": 1, "destination": 1, "trip_type": 1, "status": 1},
     ).to_list(None)
+    if "ferry" in staff_services(staff):
+        tickets += await find_vehicles({"date": {"$in": dates}, "status": {"$in": ["valid", "used"]}})
 
     departures = {}
     for ticket in tickets:
@@ -247,6 +252,8 @@ async def staff_manifest(
         },
     ).to_list(50000)
     # Going out and coming back share a date: keep the chosen departure only.
+    if staff.get("is_transport") and service == "ferry":
+        tickets += await find_vehicles({"date": date, "status": query["status"]})
     tickets = [t for t in tickets if _belongs_to(t, event_id, staff)]
 
     entries = [
@@ -254,7 +261,7 @@ async def staff_manifest(
             "ticket_id": ticket["id"],
             "ticket_type": ticket.get("ticket_type", "Standard"),
             "status": ticket.get("status", "valid"),
-            **({"holder": ticket["passenger_name"]} if ticket.get("passenger_name") else {}),
+            **({"holder": holder_of(ticket)} if holder_of(ticket) else {}),
         }
         for ticket in tickets
     ]
@@ -314,7 +321,7 @@ async def staff_scans_batch(
             ))
             continue
 
-        ticket = await db.tickets.find_one({"id": scan.ticket_id}, {"_id": 0})
+        ticket, collection = await find_pass(scan.ticket_id)
         if not ticket:
             results.append(outcome("not_found", "Billet inconnu"))
             await _record_offline_scan(scan, staff, ticket, "not_found", now)
@@ -338,7 +345,7 @@ async def staff_scans_batch(
         # Claim the ticket only while it is still valid. Two devices syncing the
         # same ticket at the same time must not both come back "recorded": the
         # loser of this conditional update is reported as a conflict.
-        claimed = await db.tickets.update_one(
+        claimed = await collection.update_one(
             {"id": scan.ticket_id, "status": "valid"},
             {"$set": {
                 "status": "used",
@@ -356,7 +363,7 @@ async def staff_scans_batch(
             continue
 
         # Someone got there first.
-        current = await db.tickets.find_one({"id": scan.ticket_id}, {"_id": 0}) or {}
+        current = (await find_pass(scan.ticket_id))[0] or {}
         other_device = current.get("scanned_by_device")
         same_device = other_device == scan.device_id
         results.append(outcome(
@@ -394,7 +401,7 @@ async def _record_offline_scan(scan, staff: dict, ticket: dict | None, status: s
             "offline": True,
             "qr_code": "",
             "event_title": (ticket or {}).get("event_title", ""),
-            "client_name": (ticket or {}).get("passenger_name") or "",
+            "client_name": holder_of(ticket or {}),
             "ticket_type": (ticket or {}).get("ticket_type", ""),
             "status": status,
             "message": "Synchronisé depuis un appareil hors ligne",
@@ -420,11 +427,12 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
 
     # Match on the ticket id carried by the QR; fall back to the stored payload
     # so tickets issued before signing keep scanning.
-    ticket = None
+    ticket, collection = None, db.tickets
     if claims["ticket_id"]:
-        ticket = await db.tickets.find_one({"id": claims["ticket_id"]}, {"_id": 0})
+        ticket, collection = await find_pass(claims["ticket_id"])
     if not ticket:
         ticket = await db.tickets.find_one({"qr_code_data": data.qr_code}, {"_id": 0})
+        collection = db.tickets
     
     scan_log = {
         "id": str(uuid.uuid4()),
@@ -456,7 +464,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or "",
+            "client_name": holder_of(ticket),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "invalid",
             "message": _elsewhere(staff)
@@ -476,7 +484,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or ticket.get("user_name", ""),
+            "client_name": holder_of(ticket) or ticket.get("user_name", ""),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "already_scanned",
             "message": f"Déjà scanné le {first_scan_time} par {first_scanner}"
@@ -487,7 +495,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
             "message": "ALERTE: Billet déjà utilisé !",
             "details": f"Scanné le {first_scan_time}",
             "scanned_by": first_scanner,
-            "client_name": ticket.get("passenger_name") or ticket.get("user_name", "Client"),
+            "client_name": holder_of(ticket) or ticket.get("user_name", "Client"),
             "ticket_type": ticket.get("ticket_type", "Standard"),
             "vibration": "warning"
         }
@@ -501,7 +509,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or ticket.get("user_name", ""),
+            "client_name": holder_of(ticket) or ticket.get("user_name", ""),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "invalid",
             "message": message,
@@ -516,7 +524,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
 
     # Conditional on "valid": two agents scanning the same ticket at the same
     # moment must not both let someone in.
-    claimed = await db.tickets.update_one(
+    claimed = await collection.update_one(
         {"id": ticket["id"], "status": "valid"},
         {"$set": {
             "status": "used",
@@ -529,7 +537,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or "",
+            "client_name": holder_of(ticket),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "already_scanned",
             "message": "Déjà scanné à l'instant par un autre agent",
@@ -542,7 +550,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
             "vibration": "warning",
         }
 
-    client_name = ticket.get("passenger_name")
+    client_name = holder_of(ticket)
     if not client_name:
         user = await db.users.find_one({"id": ticket.get("user_id")}, {"full_name": 1})
         client_name = user.get("full_name", "Client") if user else "Client"

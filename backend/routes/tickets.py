@@ -9,14 +9,17 @@ from io import BytesIO
 from urllib.parse import quote
 
 from config import APP_URL, db
-from services import parse_qr_payload, ticket_public_key, get_current_user, generate_ticket_pdf
+from services import (
+    find_pass, find_vehicles, generate_ticket_pdf, get_current_user, holder_of,
+    parse_qr_payload, ticket_public_key,
+)
 
 router = APIRouter(tags=["Tickets"])
 
 PUBLIC_TICKET_FIELDS = (
     "id", "type", "event_id", "event_title", "event_date", "event_time",
     "event_venue", "destination", "trip_type", "ticket_type", "passenger_name",
-    "holder_name", "status", "payment_status", "price", "qr_code_data",
+    "holder_name", "plate_number", "status", "payment_status", "price", "qr_code_data",
     "used_at", "created_at",
 )
 
@@ -24,12 +27,13 @@ PUBLIC_TICKET_FIELDS = (
 @router.get("/tickets")
 async def get_my_tickets(user: dict = Depends(get_current_user)):
     tickets = await db.tickets.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return tickets
+    vehicles = await find_vehicles({"user_id": user["id"]})
+    return sorted(tickets + vehicles, key=lambda t: t.get("created_at") or "", reverse=True)
 
 
 @router.get("/tickets/{ticket_id}")
 async def get_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, _ = await find_pass(ticket_id)
     if not ticket:
         raise HTTPException(status_code=404, detail="Billet non trouvé")
     if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
@@ -40,7 +44,7 @@ async def get_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
 @router.get("/tickets/{ticket_id}/view")
 async def get_ticket_view(ticket_id: str):
     """Public ticket view with QR code"""
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, _ = await find_pass(ticket_id)
     if not ticket:
         raise HTTPException(status_code=404, detail="Billet non trouvé")
 
@@ -59,8 +63,9 @@ async def get_ticket_view(ticket_id: str):
     except ImportError:
         qr_data_uri = None
     
+    hour = f" a {ticket['event_time']}" if ticket.get("event_time") else ""
     share_url = f"{APP_URL}/ticket/{ticket_id}"
-    whatsapp_text = f"Mon billet D-Billet - {ticket['event_title']} - {ticket['event_date']} a {ticket['event_time']} - {ticket['event_venue']} - {share_url}"
+    whatsapp_text = f"Mon billet D-Billet - {ticket['event_title']} - {ticket['event_date']}{hour} - {ticket['event_venue']} - {share_url}"
     encoded_text = quote(whatsapp_text)
     whatsapp_url = f"https://wa.me/?text={encoded_text}"
     
@@ -76,7 +81,7 @@ async def get_ticket_view(ticket_id: str):
 
 @router.get("/tickets/{ticket_id}/pdf")
 async def download_ticket_pdf(ticket_id: str, user: dict = Depends(get_current_user)):
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, _ = await find_pass(ticket_id)
     if not ticket:
         raise HTTPException(status_code=404, detail="Billet non trouvé")
     if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
@@ -143,7 +148,7 @@ async def scanner_validate_ticket(qr_data: str):
             "color": "red",
         }
 
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, collection = await find_pass(ticket_id)
     if not ticket:
         return {
             "valid": False,
@@ -188,7 +193,7 @@ async def scanner_validate_ticket(qr_data: str):
 
     # Conditional on "valid": two gates scanning the same QR at the same moment
     # must not both let someone in.
-    claimed = await db.tickets.update_one(
+    claimed = await collection.update_one(
         {"id": ticket_id, "status": "valid"},
         {"$set": {"status": "used", "used_at": datetime.now(timezone.utc).isoformat()}}
     )
@@ -210,7 +215,7 @@ async def scanner_validate_ticket(qr_data: str):
             "event_date": ticket["event_date"],
             "event_time": ticket["event_time"],
             "ticket_type": ticket.get("ticket_type", "Standard"),
-            "passenger_name": ticket.get("passenger_name"),
+            "passenger_name": holder_of(ticket) or None,
             "price": ticket["price"]
         },
         "color": "green"

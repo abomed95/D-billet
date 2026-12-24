@@ -6,7 +6,7 @@
 const KEY = 'dbillet_tickets';
 const FIELDS = [
   'id', 'type', 'event_title', 'event_date', 'event_time', 'event_venue', 'destination',
-  'trip_type', 'ticket_type', 'passenger_name', 'status', 'price', 'qr_code_data',
+  'trip_type', 'ticket_type', 'passenger_name', 'plate_number', 'status', 'price', 'qr_code_data',
   'used_at', 'created_at',
 ];
 

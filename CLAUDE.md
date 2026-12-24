@@ -299,6 +299,12 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
    ou admin), voir `test_transport_control.py`. L'identifiant est unique entre
    les deux collections. Session et liste des departs sont gardees sur
    l'appareil pour rouvrir l'ecran sans reseau.
+19. **Vehicules du ferry** : stockes a part (`db.ferry_vehicles`), mais lus comme
+   des billets par `services/passes.py` (`find_pass`) : meme ecran client, meme
+   PDF, meme controle en ligne et hors ligne. Un nouveau code qui cherche un
+   billet par identifiant doit passer par `find_pass`, qui rend aussi la
+   collection a mettre a jour. Les types et leurs prix se creent dans la console
+   ferry (Tarification) ; un type sans prix n'est pas vendu.
 
 ---
 

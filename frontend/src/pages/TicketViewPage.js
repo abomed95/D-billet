@@ -106,6 +106,8 @@ const TicketViewPage = () => {
           <Info label={ticket.trip_type ? 'Sens' : 'Billet'}>{ticket.trip_type ? (ticket.trip_type === 'aller' ? 'Aller' : 'Retour vers Djibouti') : ticket.ticket_type}</Info>
           <Info label={isTrip ? 'Embarquement' : 'Lieu'} wide>{ticket.trip_type === 'retour' ? ticket.destination : ticket.event_venue}</Info>
           <Info label="Voyageur">{ticket.passenger_name}</Info>
+          <Info label="Véhicule" wide>{ticket.plate_number && ticket.ticket_type.replace('Véhicule - ', '')}</Info>
+          <Info label="Immatriculation">{ticket.plate_number}</Info>
           <Info label="Prix">{ticket.price > 0 ? formatPrice(ticket.price) : 'Gratuit'}</Info>
         </dl>
         <div className="perforation"><i /><i /></div>
