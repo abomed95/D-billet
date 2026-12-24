@@ -119,6 +119,7 @@ const TransportOrganizerDashboard = () => {
   const [maxPassengers, setMaxPassengers] = useState(150);
   const [maxVehicles, setMaxVehicles] = useState(20);
   const [vehiclePrices, setVehiclePrices] = useState([]);
+  const [newVehicle, setNewVehicle] = useState('');
 
   const [trainPrice, setTrainPrice] = useState(500);
   const [trainDepartureTime, setTrainDepartureTime] = useState('06:00');
@@ -276,6 +277,7 @@ const TransportOrganizerDashboard = () => {
           vehiclePrices.map((vehicle) => ({
             vehicle_type: vehicle.type,
             price: Number(vehicle.price || 0),
+            name: vehicle.name,
           })),
           getAuthConfig()
         ),
@@ -285,8 +287,23 @@ const TransportOrganizerDashboard = () => {
 
   const updateVehiclePrice = (index, nextPrice) => {
     const updated = [...vehiclePrices];
-    updated[index] = { ...updated[index], price: Number(nextPrice || 0) };
+    updated[index] = { ...updated[index], price: nextPrice };
     setVehiclePrices(updated);
+  };
+
+  const addVehicleType = () => {
+    const name = newVehicle.trim();
+    const type = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!type) {
+      toast.error('Indiquez un type de véhicule');
+      return;
+    }
+    if (vehiclePrices.some((vehicle) => vehicle.type === type)) {
+      toast.error('Ce type existe déjà');
+      return;
+    }
+    setVehiclePrices([...vehiclePrices, { type, name, price: '' }]);
+    setNewVehicle('');
   };
 
   const createAnnouncement = async () => {
@@ -911,7 +928,12 @@ const TransportOrganizerDashboard = () => {
 
               {transportType === 'ferry' && (
                 <div>
-                  <h3 className="text-lg font-semibold text-foreground mb-4">Prix des véhicules</h3>
+                  <h3 className="text-lg font-semibold text-foreground">Prix des véhicules</h3>
+                  <p className="mb-4 mt-1 text-sm text-muted-foreground">
+                    {vehiclePrices.length
+                      ? 'Un type sans prix, ou à 0 DJF, n\'est pas proposé aux clients.'
+                      : 'Aucun type de véhicule : les clients ne peuvent pas en réserver. Ajoutez-en un, puis son prix.'}
+                  </p>
                   <div className="space-y-4">
                     {vehiclePrices.map((vehicle, index) => (
                       <div
@@ -925,6 +947,9 @@ const TransportOrganizerDashboard = () => {
                         <div className="flex items-center gap-2">
                           <Input
                             type="number"
+                            min="0"
+                            step="1"
+                            aria-label={`Prix ${vehicle.name}`}
                             value={vehicle.price}
                             onChange={(event) => updateVehiclePrice(index, event.target.value)}
                             className="w-32 bg-muted border-border text-foreground text-right"
@@ -934,7 +959,26 @@ const TransportOrganizerDashboard = () => {
                       </div>
                     ))}
                   </div>
+                  <form
+                    className="mt-4 flex gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      addVehicleType();
+                    }}
+                  >
+                    <Input
+                      value={newVehicle}
+                      onChange={(event) => setNewVehicle(event.target.value)}
+                      maxLength={60}
+                      aria-label="Nouveau type de véhicule"
+                      placeholder="Nouveau type de véhicule"
+                      className="bg-muted border-border text-foreground"
+                      data-testid="new-vehicle-type"
+                    />
+                    <Button type="submit" variant="outline" data-testid="add-vehicle-type">Ajouter</Button>
+                  </form>
                   <Button
+                    data-testid="save-vehicle-prices"
                     onClick={saveVehiclePrices}
                     disabled={saving}
                     className="mt-6 bg-primary text-white"

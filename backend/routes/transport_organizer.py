@@ -21,8 +21,10 @@ VALID_PROMO_TYPES = {"percentage", "fixed"}
 # ============== MODELS ==============
 
 class VehiclePriceUpdate(BaseModel):
-    vehicle_type: str
-    price: int
+    vehicle_type: str = Field(min_length=1, max_length=60)
+    price: int = Field(ge=0)
+    # Given for a type that does not exist yet: it is then created.
+    name: Optional[str] = Field(None, max_length=60)
 
 
 class TransportSettings(BaseModel):
@@ -440,11 +442,8 @@ async def update_ferry_vehicle_prices(
     prices: list[VehiclePriceUpdate],
     user: dict = Depends(get_ferry_organizer),
 ):
-    """Update vehicle prices"""
-    settings = await db.settings.find_one({"type": "transport"})
-    if not settings:
-        raise HTTPException(status_code=404, detail="Paramètres transport non trouvés")
-
+    """Update vehicle prices and add new vehicle types. Price 0 stops the sale."""
+    settings = await db.settings.find_one({"type": "transport"}) or {}
     vehicle_types = settings.get("ferry", {}).get("vehicle_types", [])
     updated_count = 0
     for price_update in prices:
@@ -453,10 +452,17 @@ async def update_ferry_vehicle_prices(
                 vehicle_type["price"] = price_update.price
                 updated_count += 1
                 break
+        else:
+            name = (price_update.name or "").strip()
+            if name:
+                vehicle_types.append(
+                    {"type": price_update.vehicle_type, "name": name, "price": price_update.price})
+                updated_count += 1
 
     await db.settings.update_one(
         {"type": "transport"},
         {"$set": {"ferry.vehicle_types": vehicle_types}},
+        upsert=True,
     )
 
     return {

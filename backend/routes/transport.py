@@ -556,10 +556,10 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     vehicle_total = 0
     for v in booking.vehicles:
         vt = vehicle_types.get(v.vehicle_type)
-        # An unknown type used to be priced at 0 and board for free.
-        if vt is None:
-            raise HTTPException(status_code=400, detail="Type de véhicule inconnu")
-        vehicle_total += vt.get("price", 0)
+        # A type without a price is not on sale, whoever calls the API.
+        if vt is None or not vt.get("price"):
+            raise HTTPException(status_code=400, detail="Type de véhicule non disponible")
+        vehicle_total += vt["price"]
     
     total_price = passenger_total + vehicle_total
     
@@ -658,6 +658,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
         vehicle_doc = {
             "id": vehicle_id,
             "date": booking.date,
+            "event_time": trip_time,
             "destination": booking.destination,
             "trip_type": booking.trip_type,
             "vehicle_type": vehicle.vehicle_type,

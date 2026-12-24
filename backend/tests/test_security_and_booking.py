@@ -220,6 +220,27 @@ def test_unknown_vehicle_does_not_board_for_free(db):
     refused(transport.book_ferry(booking, USER), 400)
 
 
+def test_the_ferry_organizer_opens_vehicle_sales(db, monkeypatch):
+    from routes import transport_organizer as console
+    monkeypatch.setattr(console, "db", db)
+    boss = {"id": "o1", "role": "ferry_organizer"}
+    car = {"vehicles": [{"vehicle_type": "voiture", "plate_number": "1D1"}]}
+
+    def save(price, name=None):
+        update = console.VehiclePriceUpdate(vehicle_type="voiture", price=price, name=name)
+        return run(console.update_ferry_vehicle_prices([update], user=boss))["vehicle_types"]
+
+    assert save(2000) == [], "an unnamed unknown type is a mistake, not a new type"
+    assert save(0, "Voiture") == [{"type": "voiture", "name": "Voiture", "price": 0}]
+    refused(transport.book_ferry(ferry_booking(**car), USER), 400)
+    assert save(2000)[0]["price"] == 2000
+    booked = run(transport.book_ferry(ferry_booking(**car), USER))
+    assert booked["vehicle_total"] == 2000
+    assert run(db.ferry_vehicles.find_one({}))["event_time"] == booked["trip"]["time"]
+    with pytest.raises(ValidationError):
+        console.VehiclePriceUpdate(vehicle_type="voiture", price=-1)
+
+
 def test_a_baby_travels_free_on_the_ferry(db):
     booking = ferry_booking(passengers=[
         {"full_name": "Parent", "phone": "77", "passport_or_cni": "X", "age": 30},
