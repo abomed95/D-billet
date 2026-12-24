@@ -1,7 +1,7 @@
 """
 Tickets routes
 """
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from datetime import datetime, timezone
 import base64
@@ -9,33 +9,44 @@ from io import BytesIO
 from urllib.parse import quote
 
 from config import APP_URL, db
-from services import parse_qr_payload, ticket_public_key, get_current_user, generate_ticket_pdf
+from services import (
+    boarding_place, find_pass, find_vehicles, generate_ticket_pdf, get_current_user, holder_of,
+    parse_qr_payload, ticket_public_key, with_title,
+)
 
 router = APIRouter(tags=["Tickets"])
+
+PUBLIC_TICKET_FIELDS = (
+    "id", "type", "event_id", "event_title", "event_date", "event_time",
+    "event_venue", "destination", "trip_type", "ticket_type", "passenger_name",
+    "holder_name", "plate_number", "status", "payment_status", "price", "qr_code_data",
+    "used_at", "created_at",
+)
 
 
 @router.get("/tickets")
 async def get_my_tickets(user: dict = Depends(get_current_user)):
     tickets = await db.tickets.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return tickets
+    vehicles = await find_vehicles({"user_id": user["id"]})
+    return sorted([with_title(t) for t in tickets] + vehicles, key=lambda t: t.get("created_at") or "", reverse=True)
 
 
 @router.get("/tickets/{ticket_id}")
 async def get_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, _ = await find_pass(ticket_id)
     if not ticket:
-        raise HTTPException(status_code=404, detail="Billet non trouve")
+        raise HTTPException(status_code=404, detail="Billet non trouvé")
     if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Acces refuse")
+        raise HTTPException(status_code=403, detail="Accès refusé")
     return ticket
 
 
 @router.get("/tickets/{ticket_id}/view")
 async def get_ticket_view(ticket_id: str):
     """Public ticket view with QR code"""
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, _ = await find_pass(ticket_id)
     if not ticket:
-        raise HTTPException(status_code=404, detail="Billet non trouve")
+        raise HTTPException(status_code=404, detail="Billet non trouvé")
 
     qr_data_uri = None
     try:
@@ -43,7 +54,7 @@ async def get_ticket_view(ticket_id: str):
         qr = qrcode.QRCode(version=1, box_size=10, border=4)
         qr.add_data(ticket["qr_code_data"])
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="white", back_color="#0A0A0F")
+        qr_img = qr.make_image(fill_color="black", back_color="white")
 
         buffer = BytesIO()
         qr_img.save(buffer, format="PNG")
@@ -52,13 +63,16 @@ async def get_ticket_view(ticket_id: str):
     except ImportError:
         qr_data_uri = None
     
+    hour = f" a {ticket['event_time']}" if ticket.get("event_time") else ""
     share_url = f"{APP_URL}/ticket/{ticket_id}"
-    whatsapp_text = f"Mon billet D-Billet - {ticket['event_title']} - {ticket['event_date']} a {ticket['event_time']} - {ticket['event_venue']} - {share_url}"
+    whatsapp_text = f"Mon billet D-Billet - {ticket['event_title']} - {ticket['event_date']}{hour} - {boarding_place(ticket)} - {share_url}"
     encoded_text = quote(whatsapp_text)
     whatsapp_url = f"https://wa.me/?text={encoded_text}"
     
+    # Anyone holding the link can open this page, and links get forwarded on
+    # WhatsApp: identity document, phone number and account id stay out of it.
     return {
-        **ticket,
+        **{key: ticket[key] for key in PUBLIC_TICKET_FIELDS if key in ticket},
         "qr_code_image": qr_data_uri,
         "share_url": share_url,
         "whatsapp_url": whatsapp_url
@@ -67,11 +81,14 @@ async def get_ticket_view(ticket_id: str):
 
 @router.get("/tickets/{ticket_id}/pdf")
 async def download_ticket_pdf(ticket_id: str, user: dict = Depends(get_current_user)):
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, _ = await find_pass(ticket_id)
     if not ticket:
-        raise HTTPException(status_code=404, detail="Billet non trouve")
-    if ticket["user_id"] != user["id"] and user.get("role") not in ["admin", "organizer"]:
-        raise HTTPException(status_code=403, detail="Acces refuse")
+        raise HTTPException(status_code=404, detail="Billet non trouvé")
+    if ticket["user_id"] != user["id"] and ticket.get("organizer_id") != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Accès refusé")
+    # A PDF looks final, so an unpaid or cancelled ticket never gets one.
+    if ticket.get("status") not in ("valid", "used"):
+        raise HTTPException(status_code=409, detail="Ce billet n'est pas confirmé")
     
     pdf_buffer = generate_ticket_pdf(ticket)
     
@@ -102,9 +119,8 @@ async def scanner_public_key():
     }
 
 
-@router.post("/scanner/validate")
-async def scanner_validate_ticket(qr_data: str = Query(...)):
-    """Public scanner endpoint for security personnel"""
+async def scanner_validate_ticket(qr_data: str):
+    """Gate rules behind `POST /admin/scan`; agents go through `/staff/scan`."""
     claims = parse_qr_payload(qr_data)
     if claims["signed"] and not claims["valid_signature"]:
         # A signed QR whose signature does not check out is a forgery: refuse it
@@ -119,7 +135,7 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "expired",
-            "message": f"Billet expire depuis le {claims['expires']}",
+            "message": f"Billet expiré depuis le {claims['expires']}",
             "color": "red",
         }
 
@@ -128,16 +144,16 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "not_found",
-            "message": "Billet non trouve",
+            "message": "Billet non trouvé",
             "color": "red",
         }
 
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
+    ticket, collection = await find_pass(ticket_id)
     if not ticket:
         return {
             "valid": False,
             "status": "not_found",
-            "message": "Billet non trouve",
+            "message": "Billet non trouvé",
             "color": "red"
         }
     
@@ -145,7 +161,7 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
         return {
             "valid": False,
             "status": "already_used",
-            "message": "Billet deja utilise",
+            "message": "Billet déjà utilisé",
             "ticket": {
                 "id": ticket["id"],
                 "event_title": ticket["event_title"],
@@ -159,8 +175,8 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
     # pending (unpaid) WaafiPay reservations and cancelled tickets.
     if ticket["status"] != "valid":
         message = (
-            "Billet non paye" if ticket["status"] == "pending"
-            else "Billet annule" if ticket["status"] == "cancelled"
+            "Billet non payé" if ticket["status"] == "pending"
+            else "Billet annulé" if ticket["status"] == "cancelled"
             else "Billet invalide"
         )
         return {
@@ -175,57 +191,32 @@ async def scanner_validate_ticket(qr_data: str = Query(...)):
             "color": "red"
         }
 
-    await db.tickets.update_one(
-        {"id": ticket_id},
+    # Conditional on "valid": two gates scanning the same QR at the same moment
+    # must not both let someone in.
+    claimed = await collection.update_one(
+        {"id": ticket_id, "status": "valid"},
         {"$set": {"status": "used", "used_at": datetime.now(timezone.utc).isoformat()}}
     )
+    if claimed.matched_count != 1:
+        return {
+            "valid": False,
+            "status": "already_used",
+            "message": "Billet déjà utilisé",
+            "color": "red",
+        }
     
     return {
         "valid": True,
         "status": "validated",
-        "message": "Billet valide avec succes!",
+        "message": "Billet validé avec succès !",
         "ticket": {
             "id": ticket["id"],
             "event_title": ticket["event_title"],
             "event_date": ticket["event_date"],
             "event_time": ticket["event_time"],
             "ticket_type": ticket.get("ticket_type", "Standard"),
-            "passenger_name": ticket.get("passenger_name"),
+            "passenger_name": holder_of(ticket) or None,
             "price": ticket["price"]
         },
         "color": "green"
-    }
-
-
-@router.get("/scanner/check/{qr_data}")
-async def scanner_check_ticket(qr_data: str):
-    """Check ticket without marking as used"""
-    claims = parse_qr_payload(qr_data)
-    if claims["signed"] and not claims["valid_signature"]:
-        return {"valid": False, "status": "forged", "message": "Billet non authentique"}
-    if claims["expired"]:
-        return {
-            "valid": False,
-            "status": "expired",
-            "message": f"Billet expire depuis le {claims['expires']}",
-        }
-
-    ticket_id = claims["ticket_id"]
-    if not ticket_id:
-        return {"valid": False, "message": "Billet non trouve"}
-
-    ticket = await db.tickets.find_one({"id": ticket_id}, {"_id": 0})
-    if not ticket:
-        return {"valid": False, "message": "Billet non trouve"}
-    
-    return {
-        "valid": ticket["status"] == "valid",
-        "status": ticket["status"],
-        "ticket": {
-            "id": ticket["id"],
-            "event_title": ticket["event_title"],
-            "event_date": ticket["event_date"],
-            "ticket_type": ticket.get("ticket_type", "Standard"),
-            "passenger_name": ticket.get("passenger_name")
-        }
     }

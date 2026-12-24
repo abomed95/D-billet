@@ -1,8 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuth } from './AuthContext';
-
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+import { API_BASE as API } from '../lib/api';
 
 const CartContext = createContext(null);
 
@@ -64,7 +63,7 @@ export const CartProvider = ({ children }) => {
   const applyPromoCode = async (code) => {
     if (!token) return;
     
-    await axios.post(`${API}/cart/promo?promo_code=${code}`, {}, {
+    await axios.post(`${API}/cart/promo?promo_code=${encodeURIComponent(code)}`, {}, {
       headers: getAuthHeaders()
     });
     await fetchCart();

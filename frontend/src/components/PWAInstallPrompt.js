@@ -101,12 +101,11 @@ const PWAInstallPrompt = () => {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-24 left-1/2 z-[55] w-[min(94vw,460px)] -translate-x-1/2 px-1">
-      <div className="relative overflow-hidden rounded-3xl border border-gold/30 bg-black/90 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-xl">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(212,175,55,0.18),transparent_55%)]" />
+    <div className="fixed bottom-20 left-1/2 z-[45] lg:bottom-6 w-[min(94vw,460px)] -translate-x-1/2 px-1">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.35)]">
         <button
           onClick={dismiss}
-          className="absolute right-3 top-3 z-10 text-gray-500 transition-colors hover:text-white"
+          className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
           aria-label="Fermer"
           data-testid="pwa-dismiss"
         >
@@ -114,21 +113,21 @@ const PWAInstallPrompt = () => {
         </button>
 
         <div className="relative flex items-start gap-3 pr-6">
-          <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-gold/15">
+          <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-accent">
             <img src="/images/icon-192.png" alt="D-Billet" className="h-8 w-8 rounded-xl object-cover" />
           </div>
           <div className="flex-1">
-            <p className="font-unbounded text-sm text-white">Installer D-BILLET</p>
+            <p className="font-bold text-foreground">Installer D-BILLET</p>
             {iosMode ? (
-              <p className="mt-1 text-xs leading-5 text-gray-300">
+              <p className="mt-1 text-sm leading-6 text-foreground/80">
                 Appuyez sur{' '}
-                <Share size={13} className="mx-0.5 inline align-text-bottom text-gold" />
-                puis sur <span className="text-white">« Sur l'écran d'accueil »</span>{' '}
-                <Plus size={13} className="mx-0.5 inline align-text-bottom text-gold" />
+                <Share size={13} className="mx-0.5 inline align-text-bottom text-primary" />
+                puis sur <span className="text-foreground">« Sur l'écran d'accueil »</span>{' '}
+                <Plus size={13} className="mx-0.5 inline align-text-bottom text-primary" />
                 pour installer l'application.
               </p>
             ) : (
-              <p className="mt-1 text-xs leading-5 text-gray-400">
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
                 Accédez à vos billets plus vite : ajoutez l'application à votre écran d'accueil.
               </p>
             )}
@@ -139,7 +138,7 @@ const PWAInstallPrompt = () => {
           <div className="relative mt-4 flex gap-2">
             <button
               onClick={handleInstall}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gold px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-gold-light"
+              className="btn btn-primary flex-1"
               data-testid="pwa-install-btn"
             >
               <Download size={16} />
@@ -147,7 +146,7 @@ const PWAInstallPrompt = () => {
             </button>
             <button
               onClick={dismiss}
-              className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm text-gray-300 transition-colors hover:text-white"
+              className="btn btn-secondary"
             >
               Plus tard
             </button>

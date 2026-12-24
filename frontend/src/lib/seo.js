@@ -1,6 +1,6 @@
-export const SITE_NAME = 'D-Billet';
+export const SITE_NAME = 'D-BILLET';
 export const SITE_URL = (process.env.REACT_APP_SITE_URL || 'https://d-billet.com').replace(/\/+$/, '');
-export const DEFAULT_OG_IMAGE = `${SITE_URL}/images/dbillet-logo.png`;
+export const DEFAULT_OG_IMAGE = `${SITE_URL}/images/og-image.png`;
 
 export const absoluteUrl = (path = '/') => {
   if (/^https?:\/\//i.test(path)) {

@@ -1,7 +1,7 @@
 """
 Demo/local data seeding helpers.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 
 from config import db
@@ -19,7 +19,7 @@ DEMO_ADMIN = {
 DEMO_ORGANIZER = {
     "email": "organizer@dbillet.dj",
     "password": "organizer123",
-    "full_name": "Organisateur Demo",
+    "full_name": "Organisateur Démo",
     "phone": "+25377000002",
     "role": "organizer",
     "company_name": "D-Billet Events",
@@ -28,7 +28,7 @@ DEMO_ORGANIZER = {
 DEMO_FERRY_ORGANIZER = {
     "email": "ferry.organizer@dbillet.dj",
     "password": "ferry123",
-    "full_name": "Organisateur Ferry Demo",
+    "full_name": "Organisateur Ferry Démo",
     "phone": "+25377000003",
     "role": "ferry_organizer",
     "company_name": "D-Billet Ferry",
@@ -37,7 +37,7 @@ DEMO_FERRY_ORGANIZER = {
 DEMO_TRAIN_ORGANIZER = {
     "email": "train.organizer@dbillet.dj",
     "password": "train123",
-    "full_name": "Organisateur Train Demo",
+    "full_name": "Organisateur Train Démo",
     "phone": "+25377000004",
     "role": "train_organizer",
     "company_name": "D-Billet Train",
@@ -45,12 +45,13 @@ DEMO_TRAIN_ORGANIZER = {
 
 DEMO_EVENT = {
     "title": "Festival D-Billet Live",
-    "description": "Evenement de demonstration pour verifier rapidement la plateforme locale.",
+    "description": "Événement de démonstration pour vérifier rapidement la plateforme locale.",
     "category": "concerts",
     "venue": "Palais du Peuple, Djibouti",
-    "date": "2026-06-20",
+    # Always ahead of today, so the demo event stays bookable.
+    "date": (datetime.now(timezone.utc) + timedelta(days=45)).strftime("%Y-%m-%d"),
     "time": "20:00",
-    "image_url": "https://images.unsplash.com/photo-1501386761578-eac5c94b800a",
+    "image_url": None,
     "featured": True,
     "status": "approved",
     "ticket_types": [
@@ -60,7 +61,7 @@ DEMO_EVENT = {
             "price": 5000,
             "quantity": 50,
             "sold": 0,
-            "description": "Acces VIP",
+            "description": "Accès VIP",
             "max_per_order": 10,
             "group_size": 1,
         },

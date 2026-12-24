@@ -1,498 +1,169 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  Calendar,
-  Check,
-  Clock,
-  MapPin,
-  Minus,
-  Plus,
-  ShoppingCart,
-  Tag,
-  Ticket,
-  Users,
-} from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Skeleton } from '../components/ui/skeleton';
+import { ArrowLeft, CalendarDays, CalendarX2, MapPin, Minus, Plus } from 'lucide-react';
+import EmptyState from '../components/EmptyState';
+import { Availability, eventPath } from '../components/EventCard';
+import Seo from '../components/Seo';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { toast } from 'sonner';
-import Seo from '../components/Seo';
 import { API_BASE, isPrerender } from '../lib/api';
+import { apiError } from '../lib/apiError';
+import { categoryLabel } from '../lib/catalog';
+import { formatDayLong, formatPrice, plural, todayIso } from '../lib/format';
 import { loadPrerenderEventData } from '../lib/prerender';
 import { readPrerenderState, savePrerenderState } from '../lib/prerenderState';
-import { absoluteUrl, slugify } from '../lib/seo';
+import { absoluteUrl } from '../lib/seo';
 
-const API = API_BASE;
-
-const CATEGORY_COLORS = {
-  cinema: '#FF375F',
-  football: '#30D158',
-  concerts: '#BF5AF2',
-  conferences: '#FF9F0A',
-};
-
-const CATEGORY_LABELS = {
-  cinema: 'Cinéma',
-  football: 'Football',
-  concerts: 'Concerts',
-  conferences: 'Conférences',
-};
+const remaining = (type) => Math.max(0, type.quantity - (type.sold || 0));
+const maxOrder = (type) => Math.min(remaining(type), type.max_per_order || 10);
 
 const EventDetailPage = () => {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const location = useLocation();
   const { user } = useAuth();
   const { addToCart } = useCart();
 
-  // See lib/prerenderState.js: seeds the first render from the prerendered HTML.
-  const preloadedEvent = readPrerenderState(`event-${id}`);
-  const [event, setEvent] = useState(preloadedEvent);
-  const [loading, setLoading] = useState(!preloadedEvent);
-  const [selectedTicketType, setSelectedTicketType] = useState(null);
-  const [quantity, setQuantity] = useState(1);
-  const [adding, setAdding] = useState(false);
-  const [promoCode, setPromoCode] = useState('');
-  const [promoValid, setPromoValid] = useState(null);
+  const preloaded = readPrerenderState(`event-${id}`);
+  const [event, setEvent] = useState(preloaded);
+  const [state, setState] = useState(preloaded ? 'ready' : 'loading'); // loading | ready | missing | error
+  const [typeId, setTypeId] = useState(params.get('type'));
+  const [quantity, setQuantity] = useState(Math.max(1, Number(params.get('places')) || 1));
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
 
-  const fetchEvent = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
-      const eventData = isPrerender
-        ? await loadPrerenderEventData(id)
-        : (await axios.get(`${API}/events/${id}`)).data;
-
-      savePrerenderState(`event-${id}`, eventData);
-      setEvent(eventData);
-
-      const availableTypes = eventData.ticket_types?.filter(
-        (ticketType) => ticketType.quantity - (ticketType.sold || 0) > 0
-      );
-      if (availableTypes?.length > 0) {
-        setSelectedTicketType(availableTypes[0]);
-      }
+      const data = isPrerender ? await loadPrerenderEventData(id) : (await axios.get(`${API_BASE}/events/${id}`)).data;
+      savePrerenderState(`event-${id}`, data);
+      setEvent(data);
+      setState('ready');
     } catch (error) {
-      console.error('Failed to fetch event:', error);
-      toast.error('Événement non trouvé');
-      navigate('/');
-    } finally {
-      setLoading(false);
+      setState(error.response?.status === 404 ? 'missing' : 'error');
     }
-  }, [id, navigate]);
+  }, [id]);
 
   useEffect(() => {
-    fetchEvent();
-  }, [fetchEvent]);
+    load();
+  }, [load]);
 
-  const formatPrice = (price) => `${new Intl.NumberFormat('fr-DJ').format(price)} DJF`;
-
-  const formatDate = (dateStr) =>
-    new Date(dateStr).toLocaleDateString('fr-FR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-
-  const validatePromoCode = async () => {
-    if (!promoCode.trim()) return;
-
-    try {
-      const response = await axios.get(`${API}/promo-codes/${promoCode}/validate?event_id=${id}`);
-      setPromoValid(response.data);
-      toast.success(
-        `Code avantage appliqué : -${response.data.discount_value}${
-          response.data.discount_type === 'percentage' ? '%' : ' DJF'
-        }`
-      );
-    } catch (error) {
-      setPromoValid(null);
-      toast.error(error.response?.data?.detail || 'Code promo invalide');
-    }
-  };
-
-  const calculateTotal = () => {
-    if (!selectedTicketType) return 0;
-
-    let total = selectedTicketType.price * quantity;
-
-    if (promoValid) {
-      if (promoValid.discount_type === 'percentage') {
-        total -= (total * promoValid.discount_value) / 100;
-      } else {
-        total = Math.max(0, total - promoValid.discount_value);
-      }
-    }
-
-    return Math.round(total);
-  };
-
-  const handleAddToCart = async () => {
-    if (!user) {
-      toast.error('Veuillez vous connecter pour continuer');
-      navigate('/auth');
-      return;
-    }
-
-    if (!selectedTicketType) {
-      toast.error('Veuillez choisir un billet');
-      return;
-    }
-
-    const available = selectedTicketType.quantity - (selectedTicketType.sold || 0);
-    if (quantity > available) {
-      toast.error('Le nombre de places disponibles est insuffisant');
-      return;
-    }
-
-    setAdding(true);
-    try {
-      await addToCart(event.id, selectedTicketType.id, quantity, promoValid?.code);
-      toast.success(`${quantity} billet(s) ${selectedTicketType.name} ajouté(s) au panier`);
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Une erreur est survenue');
-    } finally {
-      setAdding(false);
-    }
-  };
-
-  const handleBuyNow = async () => {
-    if (!user) {
-      toast.error('Veuillez vous connecter pour continuer');
-      navigate('/auth');
-      return;
-    }
-
-    if (!selectedTicketType) {
-      toast.error('Veuillez choisir un billet');
-      return;
-    }
-
-    setAdding(true);
-    try {
-      await addToCart(event.id, selectedTicketType.id, quantity, promoValid?.code);
-      navigate('/cart');
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Une erreur est survenue');
-    } finally {
-      setAdding(false);
-    }
-  };
-
-  const eventSlug = event ? event.slug || slugify(event.title) : '';
-  const canonicalPath = event ? `/events/${event.id}/${eventSlug}` : location.pathname;
-
+  const canonical = event ? eventPath(event) : pathname;
   useEffect(() => {
-    if (!event) return;
+    if (event && pathname !== canonical) navigate(canonical + window.location.search, { replace: true });
+  }, [event, canonical, pathname, navigate]);
 
-    const currentPath = location.pathname.replace(/\/+$/, '');
-    const desiredPath = canonicalPath.replace(/\/+$/, '');
-    if (currentPath !== desiredPath) {
-      navigate(desiredPath, { replace: true });
-    }
-  }, [canonicalPath, event, location.pathname, navigate]);
-
-  if (loading) {
+  if (state === 'loading') {
+    return <div className="container-page grid gap-8 py-10 lg:grid-cols-[1.4fr_1fr]" role="status" aria-label="Chargement de l'événement"><div className="aspect-[16/9] animate-pulse rounded-3xl bg-secondary" /><div className="h-72 animate-pulse rounded-2xl bg-secondary" /></div>;
+  }
+  if (!event) {
     return (
-      <div className="min-h-screen">
-        <Skeleton className="h-[50vh] w-full" />
-        <div className="mx-auto max-w-4xl space-y-4 p-6">
-          <Skeleton className="h-10 w-3/4" />
-          <Skeleton className="h-6 w-1/2" />
-          <Skeleton className="h-32 w-full" />
-        </div>
+      <div className="container-page py-16">
+        <Seo title="Événement introuvable" description="Cet événement n'est plus disponible." path={pathname} robots="noindex" />
+        <EmptyState icon={CalendarX2} title={state === 'missing' ? "Cet événement n'est plus en ligne" : 'Événement indisponible'} action={state === 'missing' ? <Link to="/events" className="btn btn-primary">Voir les événements</Link> : <button type="button" onClick={load} className="btn btn-primary">Réessayer</button>}>
+          {state === 'missing' ? 'Il a peut-être été retiré par son organisateur.' : 'Vérifiez votre connexion, puis réessayez.'}
+        </EmptyState>
       </div>
     );
   }
 
-  if (!event) return null;
+  const types = event.ticket_types || [];
+  const past = event.date?.slice(0, 10) < todayIso();
+  const selected = types.find((type) => type.id === typeId && remaining(type) > 0) || types.find((type) => remaining(type) > 0);
+  const count = selected ? Math.min(quantity, maxOrder(selected)) : 0;
+  const soldOut = !selected;
 
-  const categoryColor = CATEGORY_COLORS[event.category] || '#BF5AF2';
-  const categoryLabel = CATEGORY_LABELS[event.category] || 'Événement';
-  const eventDateTime = event.time ? `${event.date}T${event.time}` : event.date;
+  const order = async () => {
+    if (!user) {
+      // Come back here with the same choice once identified.
+      const back = `${canonical}?type=${encodeURIComponent(selected.id)}&places=${count}`;
+      navigate(`/auth?next=${encodeURIComponent(back)}`);
+      return;
+    }
+    setBusy(true);
+    setFailure('');
+    try {
+      await addToCart(event.id, selected.id, count);
+      navigate('/cart');
+    } catch (error) {
+      setFailure(apiError(error, "L'ajout au panier n'a pas fonctionné. Réessayez."));
+      setBusy(false);
+    }
+  };
 
+  const prices = types.map((type) => type.price);
   const structuredData = {
     '@context': 'https://schema.org',
     '@type': 'Event',
     name: event.title,
     description: event.description,
-    startDate: eventDateTime,
+    startDate: event.time ? `${event.date.slice(0, 10)}T${event.time}:00+03:00` : event.date,
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     eventStatus: 'https://schema.org/EventScheduled',
-    image: [event.image_url || absoluteUrl('/images/dbillet-logo.png')],
-    location: {
-      '@type': 'Place',
-      name: event.venue || 'Djibouti',
-      address: {
-        '@type': 'PostalAddress',
-        addressLocality: 'Djibouti',
-        addressCountry: 'DJ',
+    image: [event.image_url ? absoluteUrl(event.image_url) : absoluteUrl('/images/og-image.png')],
+    location: { '@type': 'Place', name: event.venue || 'Djibouti', address: { '@type': 'PostalAddress', addressLocality: 'Djibouti', addressCountry: 'DJ' } },
+    ...(prices.length ? {
+      offers: {
+        '@type': 'AggregateOffer', priceCurrency: 'DJF', lowPrice: Math.min(...prices), highPrice: Math.max(...prices), offerCount: types.length,
+        availability: soldOut ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock', url: absoluteUrl(canonical),
       },
-    },
-    organizer: {
-      '@type': 'Organization',
-      name: 'D-Billet',
-      url: absoluteUrl('/'),
-    },
-    offers: (event.ticket_types || []).map((ticketType) => ({
-      '@type': 'Offer',
-      priceCurrency: 'DJF',
-      price: ticketType.price,
-      availability:
-        ticketType.quantity - (ticketType.sold || 0) > 0
-          ? 'https://schema.org/InStock'
-          : 'https://schema.org/SoldOut',
-      url: absoluteUrl(canonicalPath),
-      category: ticketType.name,
-    })),
+    } : {}),
   };
 
   return (
-    <div className="min-h-screen pb-40">
-      <Seo
-        title={`${event.title} | D-BILLET`}
-        description={event.description || `Réservez vos billets officiels pour ${event.title} sur D-BILLET.`}
-        path={canonicalPath}
-        image={event.image_url || '/images/dbillet-logo.png'}
-        type="event"
-        structuredData={structuredData}
-      />
-
-      <div className="relative h-[50vh] md:h-[60vh]">
-        <img
-          src={event.image_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?crop=entropy&cs=srgb&fm=jpg&q=85'}
-          alt={event.title}
-          className="h-full w-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-[#050505]/50 to-transparent" />
-
-        <button
-          onClick={() => navigate(-1)}
-          className="absolute left-4 top-4 flex h-10 w-10 items-center justify-center rounded-full panel"
-          data-testid="back-btn"
-        >
-          <ArrowLeft size={20} />
-        </button>
-
-        <div
-          className="absolute right-4 top-4 rounded-full px-4 py-2 text-sm font-bold uppercase tracking-wider text-white"
-          style={{ backgroundColor: categoryColor }}
-        >
-          {categoryLabel}
-        </div>
-
-        {event.low_stock && (
-          <div className="absolute bottom-4 right-4 flex items-center gap-2 rounded-full bg-red-500 px-4 py-2 text-sm font-bold text-white animate-pulse">
-            <AlertTriangle size={16} />
-            Dernières places : plus que {event.low_stock_count} disponibles
-          </div>
-        )}
-      </div>
-
-      <div className="relative z-10 mx-auto -mt-20 max-w-4xl px-4">
-        <div className="panel space-y-6 rounded-2xl p-6 md:p-8">
+    <>
+      <Seo title={`${event.title} : billets`} description={(event.description || `Réservez vos billets pour ${event.title} à Djibouti.`).slice(0, 155)} path={canonical} image={event.image_url || undefined} type="article" structuredData={structuredData} />
+      <div className="container-page py-6 md:py-10">
+        <Link to="/events" className="link mb-5 inline-flex min-h-[44px] items-center gap-2"><ArrowLeft size={18} aria-hidden="true" /> Tous les événements</Link>
+        <div className="grid items-start gap-8 lg:grid-cols-[1.4fr_1fr]">
           <div>
-            <h1 className="mb-2 font-unbounded text-2xl font-bold text-white md:text-3xl" data-testid="event-title">
-              {event.title}
-            </h1>
-            <div
-              className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm"
-              style={{ backgroundColor: `${categoryColor}20`, color: categoryColor }}
-            >
-              <Users size={16} />
-              <span>{event.available_tickets} places encore disponibles</span>
-            </div>
+            <img src={event.image_url || '/photos/event-800.jpg'} alt={event.image_url ? `Affiche : ${event.title}` : ''} className="aspect-[16/9] w-full rounded-3xl bg-event object-cover" />
+            <p className="mt-6 font-semibold text-primary">{categoryLabel(event.category)}</p>
+            <h1 className="title-1 mt-1">{event.title}</h1>
+            <dl className="mt-5 space-y-3">
+              <div className="flex gap-3"><dt><CalendarDays size={21} className="mt-0.5 text-primary" aria-label="Date" /></dt><dd className="font-semibold">{formatDayLong(event.date)}{event.time && <span className="font-medium text-muted-foreground">, à {event.time}</span>}</dd></div>
+              <div className="flex gap-3"><dt><MapPin size={21} className="mt-0.5 text-primary" aria-label="Lieu" /></dt><dd className="font-semibold">{event.venue}</dd></div>
+            </dl>
+            {event.description && <div className="mt-8 border-t border-border pt-6"><h2 className="title-3">À propos</h2><p className="mt-3 max-w-[68ch] whitespace-pre-line leading-8 text-muted-foreground">{event.description}</p></div>}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="panel rounded-2xl p-4">
-              <Calendar className="mb-2 text-green-400" size={20} />
-              <p className="text-xs text-gray-400">Date</p>
-              <p className="font-medium text-white">{formatDate(event.date)}</p>
-            </div>
-            <div className="panel rounded-2xl p-4">
-              <Clock className="mb-2 text-green-400" size={20} />
-              <p className="text-xs text-gray-400">Heure</p>
-              <p className="font-medium text-white">{event.time}</p>
-            </div>
-            <div className="panel rounded-2xl p-4">
-              <MapPin className="mb-2 text-green-400" size={20} />
-              <p className="text-xs text-gray-400">Lieu</p>
-              <p className="font-medium text-white">{event.venue}</p>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="mb-3 font-unbounded text-lg font-semibold text-white">À propos de cet événement</h3>
-            <p className="leading-relaxed text-gray-300">{event.description}</p>
-          </div>
-
-          <div>
-            <h3 className="mb-4 font-unbounded text-lg font-semibold text-white">Choisissez votre billet</h3>
-            <div className="grid gap-3">
-              {event.ticket_types?.map((ticketType) => {
-                const available = ticketType.quantity - (ticketType.sold || 0);
-                const isSelected = selectedTicketType?.id === ticketType.id;
-                const isSoldOut = available <= 0;
-                const lowStock = available > 0 && available <= ticketType.quantity * 0.1;
-
-                return (
-                  <button
-                    key={ticketType.id}
-                    onClick={() => !isSoldOut && setSelectedTicketType(ticketType)}
-                    disabled={isSoldOut}
-                    className={`panel rounded-2xl p-4 text-left transition-all ${
-                      isSelected
-                        ? 'border-2 border-green-500 bg-green-500/10'
-                        : isSoldOut
-                          ? 'cursor-not-allowed opacity-50'
-                          : 'hover:border-white/30'
-                    }`}
-                    data-testid={`ticket-type-${ticketType.id}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-semibold text-white">{ticketType.name}</h4>
-                          {ticketType.group_size > 1 && (
-                            <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-xs text-purple-400">
-                              Pack {ticketType.group_size} pers.
-                            </span>
-                          )}
-                          {lowStock && (
-                            <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs text-red-400 animate-pulse">
-                              Dernières places
-                            </span>
-                          )}
-                          {isSoldOut && (
-                            <span className="rounded-full bg-gray-500/20 px-2 py-0.5 text-xs text-gray-400">
-                              Épuisé
-                            </span>
-                          )}
-                        </div>
-                        {ticketType.description && (
-                          <p className="mt-1 text-sm text-gray-400">{ticketType.description}</p>
-                        )}
-                        <p className="mt-1 text-xs text-gray-500">
-                          {available} / {ticketType.quantity} disponibles • Max {ticketType.max_per_order} par commande
-                        </p>
-                      </div>
-                      <div className="ml-4 text-right">
-                        <p className="font-mono text-xl font-bold text-green-400">{formatPrice(ticketType.price)}</p>
-                        {ticketType.group_size > 1 && (
-                          <p className="text-xs text-gray-500">
-                            soit {formatPrice(Math.round(ticketType.price / ticketType.group_size))}/pers.
-                          </p>
-                        )}
-                      </div>
-                      {isSelected && <Check className="ml-3 text-green-500" size={24} />}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="panel rounded-2xl p-4">
-            <label className="mb-2 flex items-center gap-2 text-sm text-gray-400">
-              <Tag size={16} />
-              Code avantage (optionnel)
-            </label>
-            <div className="flex gap-2">
-              <Input
-                type="text"
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                placeholder="Ex : DJIB20"
-                className="border-white/10 bg-white/5 uppercase text-white"
-                data-testid="promo-input"
-              />
-              <Button onClick={validatePromoCode} variant="outline" className="border-green-500 text-green-400">
-                Appliquer
-              </Button>
-            </div>
-            {promoValid && (
-              <p className="mt-2 flex items-center gap-1 text-sm text-green-400">
-                <Check size={14} />
-                {promoValid.discount_type === 'percentage'
-                  ? `-${promoValid.discount_value}%`
-                  : `-${promoValid.discount_value} DJF`}{' '}
-                appliqué !
-              </p>
+          <aside className="surface p-5 sm:p-6 lg:sticky lg:top-24" aria-label="Réserver">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="title-3">Vos places</h2><Availability event={event} /></div>
+            {past || soldOut ? (
+              <p className="notice mt-4 bg-muted font-semibold">{past ? 'Cet événement est passé.' : types.length ? "Il n'y a plus de place pour cet événement." : "La vente n'est pas encore ouverte."}</p>
+            ) : (
+              <>
+                <div className="mt-4 space-y-2.5" role="radiogroup" aria-label="Type de billet">
+                  {types.map((type) => {
+                    const left = remaining(type);
+                    const active = selected.id === type.id;
+                    return (
+                      <button key={type.id} type="button" role="radio" aria-checked={active} disabled={!left} onClick={() => { setTypeId(type.id); setQuantity((value) => Math.min(value, maxOrder(type))); }} data-testid={`ticket-type-${type.id}`} className={`flex w-full items-center justify-between gap-4 rounded-xl border-2 p-4 text-left ${active ? 'border-primary bg-accent' : 'border-border hover:border-input'} disabled:cursor-not-allowed disabled:opacity-60`}>
+                        <span><span className="block font-bold">{type.name}</span><span className="text-sm text-muted-foreground">{left ? (left <= 20 ? `Plus que ${plural(left, 'place')}` : type.description || 'Disponible') : 'Complet'}</span></span>
+                        <span className="amount">{type.price > 0 ? formatPrice(type.price) : 'Gratuit'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-5 flex items-center justify-between">
+                  <span className="font-semibold" id="qty">Nombre de places</span>
+                  <div className="flex items-center gap-1" role="group" aria-labelledby="qty">
+                    <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl border border-input disabled:opacity-40" onClick={() => setQuantity(count - 1)} disabled={count <= 1} aria-label="Une place de moins"><Minus size={18} /></button>
+                    <output className="w-10 text-center text-lg font-bold" aria-live="polite" data-testid="quantity">{count}</output>
+                    <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl border border-input disabled:opacity-40" onClick={() => setQuantity(count + 1)} disabled={count >= maxOrder(selected)} aria-label="Une place de plus" data-testid="quantity-plus"><Plus size={18} /></button>
+                  </div>
+                </div>
+                <div className="mt-5 flex items-baseline justify-between border-t border-border pt-4"><span className="font-bold">Total</span><span className="amount text-2xl font-extrabold" data-testid="event-total">{formatPrice(selected.price * count)}</span></div>
+                {failure && <p className="field-error" role="alert">{failure}</p>}
+                <button type="button" onClick={order} disabled={busy} className="btn btn-primary mt-4 w-full" data-testid="buy-now-btn">{busy ? 'Ajout au panier…' : 'Réserver'}</button>
+                <p className="mt-3 text-center text-sm text-muted-foreground">Vous vérifiez tout avant de payer.</p>
+              </>
             )}
-          </div>
+          </aside>
         </div>
       </div>
-
-      {selectedTicketType && (
-        <div className="fixed bottom-24 left-0 right-0 z-30 border-t border-white/10 glass p-4">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                className="flex h-10 w-10 items-center justify-center rounded-full panel hover:bg-white/10"
-                disabled={quantity <= 1}
-                data-testid="decrease-qty"
-              >
-                <Minus size={18} />
-              </button>
-              <span className="w-8 text-center font-mono text-xl font-bold" data-testid="quantity">
-                {quantity}
-              </span>
-              <button
-                onClick={() =>
-                  setQuantity(
-                    Math.min(
-                      selectedTicketType.max_per_order,
-                      selectedTicketType.quantity - (selectedTicketType.sold || 0),
-                      quantity + 1
-                    )
-                  )
-                }
-                className="flex h-10 w-10 items-center justify-center rounded-full panel hover:bg-white/10"
-                data-testid="increase-qty"
-              >
-                <Plus size={18} />
-              </button>
-            </div>
-
-            <div className="hidden text-center sm:block">
-              <p className="text-xs text-gray-400">Total</p>
-              <p className="font-mono text-lg font-bold text-white">{formatPrice(calculateTotal())}</p>
-              {promoValid && <p className="text-xs text-green-400">Offre appliquée</p>}
-            </div>
-
-            <div className="flex gap-3">
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handleAddToCart}
-                disabled={adding}
-                className="gap-2 border-green-500 text-green-400 hover:bg-green-500/20"
-                data-testid="add-to-cart-btn"
-              >
-                <ShoppingCart size={18} />
-                <span className="hidden sm:inline">Panier</span>
-              </Button>
-              <Button
-                size="lg"
-                onClick={handleBuyNow}
-                disabled={adding}
-                className="gap-2 bg-green-500 text-black hover:bg-green-600"
-                data-testid="buy-now-btn"
-              >
-                <Ticket size={18} />
-                Réserver
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </>
   );
 };
 

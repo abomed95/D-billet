@@ -7,9 +7,20 @@ import uuid
 
 from config import db
 from models import CartItemAdd, CheckoutRequest
+from services.payment_guard import GATEWAY, resolve_payment_mode
 from services import build_qr_payload, release_event_seats, reserve_event_seats, get_current_user, waafipay, start_waafi_payment, pay_with_waafi_wallet
 
 router = APIRouter(tags=["Cart"])
+
+
+def _promo_expired(promo: dict) -> bool:
+    if not promo.get("valid_until"):
+        return False
+    until = datetime.fromisoformat(promo["valid_until"].replace("Z", "+00:00"))
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) > until
+
 
 
 @router.get("/cart")
@@ -60,11 +71,11 @@ async def get_cart(user: dict = Depends(get_current_user)):
 async def add_to_cart(cart_item: CartItemAdd, user: dict = Depends(get_current_user)):
     event = await db.events.find_one({"id": cart_item.event_id}, {"_id": 0})
     if not event:
-        raise HTTPException(status_code=404, detail="Evenement non trouve")
+        raise HTTPException(status_code=404, detail="Événement non trouvé")
     
     ticket_type = next((tt for tt in event.get("ticket_types", []) if tt["id"] == cart_item.ticket_type_id), None)
     if not ticket_type:
-        raise HTTPException(status_code=404, detail="Type de billet non trouve")
+        raise HTTPException(status_code=404, detail="Type de billet non trouvé")
     
     available = ticket_type["quantity"] - ticket_type.get("sold", 0)
     if available < cart_item.quantity:
@@ -99,7 +110,7 @@ async def add_to_cart(cart_item: CartItemAdd, user: dict = Depends(get_current_u
         if cart_item.promo_code:
             await db.carts.update_one({"user_id": user["id"]}, {"$set": {"promo_code": cart_item.promo_code.upper()}})
     
-    return {"message": "Ajoute au panier"}
+    return {"message": "Ajouté au panier"}
 
 
 @router.post("/cart/promo")
@@ -110,10 +121,13 @@ async def apply_promo_code(promo_code: str = Query(...), user: dict = Depends(ge
         raise HTTPException(status_code=404, detail="Code promo invalide")
     
     if promo["uses"] >= promo["max_uses"]:
-        raise HTTPException(status_code=400, detail="Code promo epuise")
-    
+        raise HTTPException(status_code=400, detail="Code promo épuisé")
+
+    if _promo_expired(promo):
+        raise HTTPException(status_code=400, detail="Code promo expiré")
+
     await db.carts.update_one({"user_id": user["id"]}, {"$set": {"promo_code": promo_code.upper()}})
-    return {"message": "Code promo applique", "code": promo_code.upper()}
+    return {"message": "Code promo appliqué", "code": promo_code.upper()}
 
 
 @router.delete("/cart/{event_id}/{ticket_type_id}")
@@ -122,7 +136,7 @@ async def remove_from_cart(event_id: str, ticket_type_id: str, user: dict = Depe
         {"user_id": user["id"]},
         {"$pull": {"items": {"event_id": event_id, "ticket_type_id": ticket_type_id}}}
     )
-    return {"message": "Retire du panier"}
+    return {"message": "Retiré du panier"}
 
 
 @router.delete("/cart")
@@ -142,26 +156,6 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
     discount = 0
     promo_code = cart.get("promo_code") or checkout_data.promo_code
 
-    # Route "waafi" through the real WaafiPay gateway when it is configured.
-    # Any other method (or an unconfigured gateway) keeps the legacy behaviour
-    # of issuing valid tickets immediately (simulated payment).
-    use_waafi = (
-        waafipay.is_available()
-        and checkout_data.payment_method == "waafi"
-    )
-
-    # Only WaafiPay is live for now; D-Money and CAC Pay are not yet available.
-    if waafipay.is_available() and checkout_data.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
-
-    # Direct wallet debit requires the customer's Waafi number up front.
-    if use_waafi and waafipay.is_api_configured():
-        if not (checkout_data.payer_phone or user.get("phone")):
-            raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
-
     for item in cart["items"]:
         event = await db.events.find_one({"id": item["event_id"]})
         if not event:
@@ -171,25 +165,30 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
             total += ticket_type["price"] * item["quantity"]
 
     promo = None
+    promo_usage = None
     if promo_code:
         promo = await db.promo_codes.find_one({"code": promo_code.upper()})
-        if promo and promo["uses"] < promo["max_uses"]:
+        if promo and promo["uses"] < promo["max_uses"] and not _promo_expired(promo):
             if promo["discount_type"] == "percentage":
                 discount = int(total * promo["discount_value"] / 100)
             else:
                 discount = min(promo["discount_value"], total)
-            # For simulated payments the promo is consumed immediately; for the
-            # WaafiPay flow it is recorded only after the payment is confirmed.
-            if not use_waafi:
-                await db.promo_codes.update_one(
-                    {"code": promo_code.upper()},
-                    {"$inc": {"uses": 1, "total_sales": total - discount}}
-                )
+            promo_usage = {"uses": 1, "total_sales": total - discount}
 
     final_total = total - discount
 
+    mode = resolve_payment_mode(
+        amount=final_total,
+        payment_method=checkout_data.payment_method,
+        phone=checkout_data.payer_phone or user.get("phone"),
+    )
+    use_waafi = mode == GATEWAY
+    # The WaafiPay flow records the promo only once the payment is confirmed.
+    if promo_usage and not use_waafi:
+        await db.promo_codes.update_one({"code": promo_code.upper()}, {"$inc": promo_usage})
+
     ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    payment_status = "pending" if use_waafi else mode
     ticket_ids = []
     sold_adjustments = []
 
@@ -251,6 +250,7 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
                 "status": ticket_status,
                 "payment_status": payment_status,
                 "price": ticket_type["price"],
+                "amount_paid": ticket_type["price"] * final_total // total if total else 0,
                 "promo_code": promo_code,
                 "payment_method": checkout_data.payment_method,
                 "created_at": datetime.now(timezone.utc).isoformat()
@@ -278,7 +278,7 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
                 clear_cart=True,
             )
             return {
-                "message": "Paiement Waafi reussi",
+                "message": "Paiement Waafi réussi",
                 "requires_payment": False,
                 "paid": True,
                 "reference_id": payment["reference_id"],
@@ -316,7 +316,7 @@ async def checkout(checkout_data: CheckoutRequest, user: dict = Depends(get_curr
     await db.carts.delete_one({"user_id": user["id"]})
 
     return {
-        "message": "Paiement reussi",
+        "message": "Paiement réussi",
         "requires_payment": False,
         "tickets": [{"id": t["id"], "event_title": t["event_title"], "ticket_type": t["ticket_type"]} for t in tickets_created],
         "total": total,

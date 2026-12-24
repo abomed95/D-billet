@@ -1,330 +1,136 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import { 
-  DollarSign, Ticket, Calendar, TrendingUp, Users, AlertTriangle, 
-  Clock, Wallet, ArrowUpRight, ChevronRight, Train, Ship, Star
-} from 'lucide-react';
-import { Skeleton } from '../../components/ui/skeleton';
+import { AlertTriangle, ChevronRight, CircleCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Button } from '../../components/ui/button';
+import { API_BASE } from '../../lib/api';
+import { apiError } from '../../lib/apiError';
+import { formatNumber, formatPrice, plural } from '../../lib/format';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const REFRESH_MS = 30000;
+
+const ALERTS = [
+  ['payments_to_reconcile', '/admin/payments?status=to_reconcile', 'paiement à vérifier auprès de Waafi', 'paiements à vérifier auprès de Waafi'],
+  ['pending_events', '/admin/events?status=pending', 'événement à valider', 'événements à valider'],
+  ['pending_payouts', '/admin/payouts', 'reversement à traiter', 'reversements à traiter'],
+  ['partner_requests', '/admin/partners', 'demande de partenariat à rappeler', 'demandes de partenariat à rappeler'],
+  ['pending_refunds', '/admin/transactions', 'remboursement à traiter', 'remboursements à traiter'],
+];
+const SERVICES = [['event', 'Événements', 'bg-event'], ['train', 'Train', 'bg-train'], ['ferry', 'Ferry', 'bg-ferry']];
+
+const Kpi = ({ label, value, detail, testId }) => (
+  <div className="surface p-5" data-testid={testId}>
+    <p className="text-sm font-semibold text-muted-foreground">{label}</p>
+    <p className="amount mt-2 text-[1.75rem] font-extrabold leading-none">{value}</p>
+    <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
+  </div>
+);
 
 const AdminDashboard = () => {
   const { getAuthHeaders } = useAuth();
   const [stats, setStats] = useState(null);
   const [alerts, setAlerts] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState('');
 
-  const fetchData = useCallback(async () => {
+  const load = useCallback(async () => {
+    const headers = getAuthHeaders();
     try {
-      const [statsRes, alertsRes] = await Promise.all([
-        axios.get(`${API}/admin/stats`, { headers: getAuthHeaders() }),
-        axios.get(`${API}/admin/alerts`, { headers: getAuthHeaders() })
+      const [statsResponse, alertsResponse] = await Promise.all([
+        axios.get(`${API_BASE}/admin/stats`, { headers }),
+        axios.get(`${API_BASE}/admin/alerts`, { headers }),
       ]);
-      setStats(statsRes.data);
-      setAlerts(alertsRes.data);
+      setStats(statsResponse.data);
+      setAlerts(alertsResponse.data);
+      setFailure('');
     } catch (error) {
-      console.error('Failed to fetch data:', error);
-    } finally {
-      setLoading(false);
+      setFailure(apiError(error, 'Les indicateurs ne sont pas disponibles.'));
     }
   }, [getAuthHeaders]);
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 30000);
-    return () => clearInterval(interval);
-  }, [fetchData]);
+    load();
+    const timer = setInterval(load, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
 
-  const toSafeNumber = (value) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
-
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('fr-DJ').format(toSafeNumber(price)) + ' DJF';
-  };
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {Array(4).fill(0).map((_, i) => (
-            <Skeleton key={i} className="h-32 rounded-2xl" />
-          ))}
-        </div>
-        <Skeleton className="h-40 rounded-2xl" />
-      </div>
+  if (!stats) {
+    return failure ? (
+      <div className="surface p-8 text-center"><p className="font-semibold">{failure}</p><button type="button" onClick={load} className="btn btn-primary mt-5">Réessayer</button></div>
+    ) : (
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="status" aria-label="Chargement">{[0, 1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-secondary" />)}</div>
     );
   }
 
-  if (!stats) return null;
-
-  const platformRevenue = stats.platform_revenue ?? stats.commission ?? 0;
-  const commissionRate = toSafeNumber(stats.commission_rate) || 8;
-
-  const mainStats = [
-    {
-      title: 'Chiffre d\'Affaires Global',
-      value: formatPrice(stats.total_revenue),
-      subtitle: 'Total des ventes',
-      icon: DollarSign,
-      color: 'from-green-500 to-emerald-600',
-      iconBg: 'bg-green-500/20',
-      iconColor: 'text-green-400',
-    },
-    {
-      title: 'Revenus Plateforme',
-      value: formatPrice(platformRevenue),
-      subtitle: `Commission ${commissionRate}%`,
-      icon: TrendingUp,
-      color: 'from-yellow-500 to-orange-500',
-      iconBg: 'bg-yellow-500/20',
-      iconColor: 'text-yellow-400',
-    },
-    {
-      title: 'Utilisateurs Inscrits',
-      value: stats.total_users + stats.total_organizers,
-      subtitle: `${stats.total_users} clients • ${stats.total_organizers} organisateurs`,
-      icon: Users,
-      color: 'from-cyan-500 to-blue-500',
-      iconBg: 'bg-cyan-500/20',
-      iconColor: 'text-cyan-400',
-    },
-    {
-      title: 'Événements Actifs',
-      value: stats.total_events,
-      subtitle: `${stats.total_tickets_sold} billets vendus`,
-      icon: Calendar,
-      color: 'from-purple-500 to-pink-500',
-      iconBg: 'bg-purple-500/20',
-      iconColor: 'text-purple-400',
-    },
-  ];
-
-  const hasAlerts = alerts && alerts.total_alerts > 0;
+  const open = ALERTS.filter(([key]) => alerts?.[key] > 0);
+  const top = Math.max(1, ...SERVICES.map(([key]) => stats.by_service[key].revenue));
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
-            Tableau de Bord
-          </h1>
-          <p className="text-gray-400">Vue d'ensemble de la plateforme Ticket Djibouti</p>
-        </div>
-        <div className="flex gap-3">
-          <Link to="/admin/transactions">
-            <Button variant="outline" className="gap-2">
-              <DollarSign size={18} />
-              Transactions
-            </Button>
-          </Link>
-          <Link to="/admin/payouts">
-            <Button className="bg-green-500 hover:bg-green-600 text-black gap-2">
-              <Wallet size={18} />
-              Payouts
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <h1 className="title-2">Vue d'ensemble</h1>
+      {failure && <p className="notice notice-warning" role="alert">{failure} Les chiffres ci-dessous datent de la dernière actualisation.</p>}
 
-      {/* Alerts Section */}
-      {hasAlerts && (
-        <div className="panel p-5 rounded-2xl border-2 border-yellow-500/30 bg-gradient-to-r from-yellow-500/10 to-orange-500/10">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl bg-yellow-500/20 flex items-center justify-center">
-              <AlertTriangle className="text-yellow-400" size={22} />
-            </div>
-            <div>
-              <h3 className="text-yellow-400 font-semibold">Alertes Urgentes</h3>
-              <p className="text-gray-400 text-sm">{alerts.total_alerts} action(s) requise(s)</p>
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {alerts.pending_events > 0 && (
-              <Link to="/admin/events?status=pending" className="flex items-center gap-3 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition-colors">
-                <Clock className="text-orange-400" size={20} />
-                <div className="flex-1">
-                  <p className="text-white font-medium">{alerts.pending_events} événement(s)</p>
-                  <p className="text-gray-500 text-sm">En attente de validation</p>
-                </div>
-                <ChevronRight size={18} className="text-gray-500" />
-              </Link>
-            )}
-            
-            {alerts.pending_withdrawals > 0 && (
-              <Link to="/admin/payouts" className="flex items-center gap-3 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition-colors">
-                <Wallet className="text-green-400" size={20} />
-                <div className="flex-1">
-                  <p className="text-white font-medium">{alerts.pending_withdrawals} retrait(s)</p>
-                  <p className="text-gray-500 text-sm">{formatPrice(alerts.pending_withdrawals_amount)}</p>
-                </div>
-                <ChevronRight size={18} className="text-gray-500" />
-              </Link>
-            )}
-            
-            {alerts.pending_refunds > 0 && (
-              <Link to="/admin/transactions" className="flex items-center gap-3 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition-colors">
-                <ArrowUpRight className="text-red-400" size={20} />
-                <div className="flex-1">
-                  <p className="text-white font-medium">{alerts.pending_refunds} remboursement(s)</p>
-                  <p className="text-gray-500 text-sm">À traiter</p>
-                </div>
-                <ChevronRight size={18} className="text-gray-500" />
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Main Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {mainStats.map((stat, index) => (
-          <div
-            key={index}
-            className="panel p-5 rounded-2xl relative overflow-hidden group hover:border-white/20 transition-all"
-            data-testid={`admin-stat-${index}`}
-          >
-            <div className={`absolute top-0 right-0 w-32 h-32 bg-gradient-to-br ${stat.color} opacity-10 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:opacity-20 transition-opacity`} />
-            
-            <div className="relative">
-              <div className={`w-12 h-12 rounded-xl ${stat.iconBg} flex items-center justify-center mb-4`}>
-                <stat.icon className={stat.iconColor} size={24} />
-              </div>
-              <p className="text-gray-400 text-sm mb-1">{stat.title}</p>
-              <p className="font-mono font-bold text-2xl text-white">{stat.value}</p>
-              <p className="text-gray-500 text-xs mt-1">{stat.subtitle}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Quick Actions Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Link
-          to="/admin/events"
-          className="panel p-5 rounded-2xl flex items-center gap-4 hover:border-green-500/30 transition-all border border-white/10 group"
-        >
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-green-500/20 to-emerald-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Calendar className="text-green-400" size={28} />
-          </div>
-          <div className="flex-1">
-            <p className="text-white font-semibold">Gestion des Événements</p>
-            <p className="text-gray-400 text-sm">Approuver, bloquer, mettre à la une</p>
-          </div>
-          <ChevronRight className="text-gray-500 group-hover:text-green-400 transition-colors" />
-        </Link>
-
-        <Link
-          to="/admin/users"
-          className="panel p-5 rounded-2xl flex items-center gap-4 hover:border-cyan-500/30 transition-all border border-white/10 group"
-        >
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Users className="text-cyan-400" size={28} />
-          </div>
-          <div className="flex-1">
-            <p className="text-white font-semibold">Gestion des Utilisateurs</p>
-            <p className="text-gray-400 text-sm">Organisateurs & Acheteurs</p>
-          </div>
-          <ChevronRight className="text-gray-500 group-hover:text-cyan-400 transition-colors" />
-        </Link>
-
-        <Link
-          to="/admin/settings"
-          className="panel p-5 rounded-2xl flex items-center gap-4 hover:border-purple-500/30 transition-all border border-white/10 group"
-        >
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Star className="text-purple-400" size={28} />
-          </div>
-          <div className="flex-1">
-            <p className="text-white font-semibold">Configuration</p>
-            <p className="text-gray-400 text-sm">Commission, catégories, CGU</p>
-          </div>
-          <ChevronRight className="text-gray-500 group-hover:text-purple-400 transition-colors" />
-        </Link>
-
-        <Link
-          to="/admin/transport"
-          className="panel p-5 rounded-2xl flex items-center gap-4 hover:border-yellow-500/30 transition-all border border-white/10 group"
-        >
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-yellow-500/20 to-orange-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Train className="text-yellow-400" size={28} />
-          </div>
-          <div className="flex-1">
-            <p className="text-white font-semibold">Transport Train</p>
-            <p className="text-gray-400 text-sm">Prix, horaires, trajets</p>
-          </div>
-          <ChevronRight className="text-gray-500 group-hover:text-yellow-400 transition-colors" />
-        </Link>
-
-        <Link
-          to="/admin/transport"
-          className="panel p-5 rounded-2xl flex items-center gap-4 hover:border-blue-500/30 transition-all border border-white/10 group"
-        >
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Ship className="text-blue-400" size={28} />
-          </div>
-          <div className="flex-1">
-            <p className="text-white font-semibold">Transport Ferry</p>
-            <p className="text-gray-400 text-sm">Destinations, tarifs</p>
-          </div>
-          <ChevronRight className="text-gray-500 group-hover:text-blue-400 transition-colors" />
-        </Link>
-
-        <Link
-          to="/admin/scanner"
-          className="panel p-5 rounded-2xl flex items-center gap-4 hover:border-pink-500/30 transition-all border border-white/10 group"
-        >
-          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-pink-500/20 to-red-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Ticket className="text-pink-400" size={28} />
-          </div>
-          <div className="flex-1">
-            <p className="text-white font-semibold">Scanner de Billets</p>
-            <p className="text-gray-400 text-sm">Validation des entrées</p>
-          </div>
-          <ChevronRight className="text-gray-500 group-hover:text-pink-400 transition-colors" />
-        </Link>
-      </div>
-
-      {/* Revenue by Event */}
-      <div className="panel p-6 rounded-2xl">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="font-unbounded font-semibold text-lg text-white">
-            Top Événements par Revenus
-          </h3>
-          <Link to="/admin/events" className="text-green-400 text-sm hover:underline">
-            Voir tous →
-          </Link>
-        </div>
-        
-        {stats.revenue_by_event && stats.revenue_by_event.length > 0 ? (
-          <div className="space-y-3">
-            {stats.revenue_by_event.slice(0, 5).map((item, index) => (
-              <div key={index} className="flex items-center justify-between p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-green-500/20 to-cyan-500/20 flex items-center justify-center text-white font-bold">
-                    {index + 1}
-                  </div>
-                  <div>
-                    <p className="text-white font-medium">{item._id}</p>
-                    <p className="text-sm text-gray-500">{item.count} billet(s) vendus</p>
-                  </div>
-                </div>
-                <p className="font-mono font-bold text-green-400">{formatPrice(item.revenue)}</p>
-              </div>
+      <section aria-labelledby="todo">
+        <h2 id="todo" className="title-3 mb-3">À traiter</h2>
+        {open.length ? (
+          <ul className="surface divide-y divide-border overflow-hidden">
+            {open.map(([key, to, one, many]) => (
+              <li key={key}><Link to={to} className="flex min-h-[56px] items-center gap-3 px-5 py-3 font-semibold hover:bg-muted"><AlertTriangle size={19} aria-hidden="true" className="shrink-0 text-warning" /><span className="flex-1">{plural(alerts[key], one, many)}</span><ChevronRight size={18} aria-hidden="true" className="text-muted-foreground" /></Link></li>
             ))}
-          </div>
+          </ul>
         ) : (
-          <div className="h-40 flex items-center justify-center text-gray-500">
-            Aucune donnée disponible
-          </div>
+          <p className="surface flex items-center gap-3 p-5 font-semibold"><CircleCheck size={20} aria-hidden="true" className="text-success" /> Rien en attente.</p>
         )}
+      </section>
+
+      <section aria-label="Indicateurs" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi testId="admin-stat-0" label="Ventes confirmées" value={formatPrice(stats.total_revenue)} detail={`${plural(stats.total_tickets_sold, 'billet')}, avant réductions`} />
+        <Kpi testId="admin-stat-1" label="Commission événements" value={formatPrice(stats.platform_revenue)} detail={`${stats.commission_rate} % des ventes d'événements`} />
+        <Kpi testId="admin-stat-2" label="Clients avec compte" value={formatNumber(stats.total_customers)} detail={`${plural(stats.total_guests, 'achat sans compte', 'achats sans compte')}, ${plural(stats.total_organizers, 'organisateur')}`} />
+        <Kpi testId="admin-stat-3" label="Événements à venir" value={formatNumber(stats.upcoming_events)} detail={`${plural(stats.total_events, 'événement')} au total`} />
+      </section>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <section className="surface p-5 sm:p-6" aria-labelledby="by-service">
+          <h2 id="by-service" className="title-3">Ventes par service</h2>
+          <ul className="mt-5 space-y-5">
+            {SERVICES.map(([key, label, color]) => {
+              const { tickets, revenue } = stats.by_service[key];
+              return (
+                <li key={key}>
+                  <div className="flex items-baseline justify-between gap-3"><span className="font-semibold">{label} <span className="text-sm font-medium text-muted-foreground">{plural(tickets, 'billet')}</span></span><span className="amount">{formatPrice(revenue)}</span></div>
+                  <div className="mt-2 h-2.5 rounded-full bg-secondary" aria-hidden="true"><div className={`h-full rounded-full ${color}`} style={{ width: `${(100 * revenue) / top}%` }} /></div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="surface p-5 sm:p-6" aria-labelledby="gateway">
+          <div className="flex items-center justify-between"><h2 id="gateway" className="title-3">Paiements en ligne</h2><Link to="/admin/payments" className="link inline-flex min-h-[44px] items-center text-sm">Voir le détail</Link></div>
+          {stats.payment_success_rate === null && !stats.payments_pending && !stats.payments_to_reconcile ? (
+            <p className="mt-3 text-muted-foreground">Aucun paiement Waafi enregistré pour le moment.</p>
+          ) : (
+            <dl className="mt-4 grid grid-cols-2 gap-5">
+              {[['Taux de réussite', stats.payment_success_rate === null ? 'Pas encore' : `${stats.payment_success_rate} %`], ['Payés', formatNumber(stats.payments_paid)], ['Refusés ou annulés', formatNumber(stats.payments_failed)], ['En attente', formatNumber(stats.payments_pending)]].map(([label, value]) => (
+                <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="amount text-xl font-extrabold">{value}</dd></div>
+              ))}
+            </dl>
+          )}
+        </section>
       </div>
+
+      <section className="surface p-5 sm:p-6" aria-labelledby="top-events">
+        <h2 id="top-events" className="title-3">Événements les plus vendus</h2>
+        {stats.revenue_by_event.length ? (
+          <ol className="mt-3 divide-y divide-border">
+            {stats.revenue_by_event.map((item) => (
+              <li key={item._id} className="flex items-center justify-between gap-4 py-3"><span className="min-w-0"><span className="block truncate font-semibold">{item._id}</span><span className="text-sm text-muted-foreground">{plural(item.count, 'billet vendu', 'billets vendus')}</span></span><span className="amount">{formatPrice(item.revenue)}</span></li>
+            ))}
+          </ol>
+        ) : (
+          <p className="mt-3 text-muted-foreground">Aucune vente d'événement pour le moment.</p>
+        )}
+      </section>
     </div>
   );
 };

@@ -3,19 +3,24 @@ Transport routes (Train & Ferry) with vehicle support
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 import uuid
 
-from config import db, TRAIN_PRICE, DAY_TO_WEEKDAY
+from config import db, FERRY_PASSENGER_PRICE, TRAIN_PRICE, DAY_TO_WEEKDAY
 from models import TrainBookingRequest
-from services import build_qr_payload, get_current_user, waafipay, start_waafi_payment, pay_with_waafi_wallet
+from services.payment_guard import GATEWAY, resolve_payment_mode
+from services import (
+    build_qr_payload, departure_key, departure_usage, ferry_title, get_current_user,
+    pay_with_waafi_wallet, reserve_departure, start_waafi_payment, waafipay,
+)
 
 router = APIRouter(tags=["Transport"])
 
 # Default ferry passenger price
-FERRY_PASSENGER_PRICE = 1100
 CHILD_FREE_AGE = 10
+MAX_FERRY_PASSENGERS = 150
+MAX_FERRY_VEHICLES = 20
 
 
 def _get_default_ferry_schedule():
@@ -141,11 +146,11 @@ async def _get_transport_promo(code: str, transport_type: str):
     if not promo.get("active", True):
         raise HTTPException(status_code=400, detail="Code promo inactif")
     if int(promo.get("uses", 0) or 0) >= int(promo.get("max_uses", 0) or 0):
-        raise HTTPException(status_code=400, detail="Code promo epuise")
+        raise HTTPException(status_code=400, detail="Code promo épuisé")
     if promo.get("valid_until"):
         valid_until = _parse_valid_until(promo.get("valid_until"))
         if valid_until and datetime.now(timezone.utc) > valid_until:
-            raise HTTPException(status_code=400, detail="Code promo expire")
+            raise HTTPException(status_code=400, detail="Code promo expiré")
     return promo
 
 
@@ -163,6 +168,81 @@ async def _record_transport_promo_usage(promo: dict, final_total: int):
     )
 
 
+DJIBOUTI_TZ = timezone(timedelta(hours=3))
+MAX_PASSENGERS_PER_BOOKING = 10
+
+
+def _today_in_djibouti():
+    return datetime.now(DJIBOUTI_TZ).date()
+
+
+def _check_booking_basics(trip_date: datetime, passengers: list) -> None:
+    """Refuse past departures and empty or oversized parties."""
+    if trip_date.date() < _today_in_djibouti():
+        raise HTTPException(status_code=400, detail="Cette date de départ est passée")
+    if not passengers:
+        raise HTTPException(status_code=400, detail="Ajoutez au moins un voyageur")
+    if len(passengers) > MAX_PASSENGERS_PER_BOOKING:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Maximum {MAX_PASSENGERS_PER_BOOKING} voyageurs par réservation",
+        )
+
+
+def _calendar_dates(start: Optional[str], days: int) -> list:
+    today = _today_in_djibouti()
+    first = today
+    if start:
+        try:
+            first = max(today, datetime.strptime(start, "%Y-%m-%d").date())
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Format de date invalide")
+    return [(first + timedelta(days=offset)).isoformat() for offset in range(days)]
+
+
+# ============== CAPACITY ==============
+
+def _remaining(limit: Optional[int], taken: int) -> Optional[int]:
+    """None means that no limit is configured."""
+    return None if limit is None else max(0, limit - taken)
+
+
+async def _hold_departure(
+    service: str, date: str, destination: str = "", direction: str = "", *,
+    seats: int, vehicles: int = 0,
+    max_seats: Optional[int], max_vehicles: Optional[int] = None,
+) -> tuple:
+    """
+    Reserve the seats or refuse the booking.
+
+    Returns the adjustment that gives them back if the payment fails, and what
+    is left on that departure.
+    """
+    key = departure_key(service, date, destination, direction)
+    held = await reserve_departure(
+        key, service, date, seats=seats, vehicles=vehicles,
+        max_seats=max_seats, max_vehicles=max_vehicles,
+    )
+    taken = (await departure_usage(service, date)).get(key, {"seats": 0, "vehicles": 0})
+    left = {
+        "passengers": _remaining(max_seats, taken["seats"]),
+        "vehicles": _remaining(max_vehicles, taken["vehicles"]),
+    }
+    if held:
+        return {"departure": key, "seats": seats, "vehicles": vehicles}, left
+
+    if left["passengers"] is not None and left["passengers"] < seats:
+        detail = (f"Capacité insuffisante. Places restantes : {left['passengers']}"
+                  if left["passengers"] else "Ce départ est complet. Choisissez une autre date.")
+    elif left["vehicles"] == 0:
+        detail = "Il n'y a plus de place pour un véhicule sur ce départ."
+    elif left["vehicles"] is not None and left["vehicles"] < vehicles:
+        detail = f"Capacité véhicules insuffisante. Places restantes : {left['vehicles']}"
+    else:  # seats came back between the refusal and this count
+        detail = "Les places viennent de changer sur ce départ. Réessayez."
+    raise HTTPException(status_code=400, detail=detail)
+
+
 # ============== FERRY HELPER ==============
 
 async def get_ferry_settings():
@@ -172,8 +252,8 @@ async def get_ferry_settings():
         return {
             "passenger_price": FERRY_PASSENGER_PRICE,
             "child_free_age": CHILD_FREE_AGE,
-            "max_passengers_per_trip": 150,
-            "max_vehicles_per_trip": 20,
+            "max_passengers_per_trip": MAX_FERRY_PASSENGERS,
+            "max_vehicles_per_trip": MAX_FERRY_VEHICLES,
             "vehicle_types": [],
             "commission_rate": 10
         }
@@ -282,16 +362,25 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
     if not day_schedule.get("active"):
         return {"date": date, "has_service": False, "message": "Pas de service ce jour", "trips": []}
 
-    cancellation = await _find_transport_cancellation("ferry", date, destination)
-    if cancellation:
+    announcements = await _list_public_transport_announcements("ferry", date, destination)
+    cancellations = [a for a in announcements if a.get("announcement_type") == "cancellation"]
+    # A cancellation naming a destination stops that route only: the other
+    # crossing of the day still sails.
+    cancelled_routes = {a["destination"].lower() for a in cancellations if a.get("destination")}
+    cancellation = next((a for a in cancellations if not a.get("destination")), None)
+
+    def _cancelled(reason: dict) -> dict:
         return {
             "date": date,
             "has_service": False,
-            "message": cancellation.get("message") or cancellation.get("title") or "Voyage annule",
-            "announcement": cancellation,
+            "message": reason.get("message") or reason.get("title") or "Voyage annulé",
+            "announcement": reason,
             "trips": [],
         }
-    
+
+    if cancellation:
+        return _cancelled(cancellation)
+
     # Check if day has multiple routes (Tadjoura and Obock)
     routes = day_schedule.get("routes", [])
     trips = []
@@ -340,34 +429,59 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
                 }
             ]
     
-    # Get remaining capacity
-    booked_passengers = await db.tickets.count_documents({
-        "type": "ferry",
-        "event_date": date,
-        "status": {"$ne": "cancelled"}
-    })
-    booked_vehicles = await db.ferry_vehicles.count_documents({
-        "date": date,
-        "status": {"$ne": "cancelled"}
-    })
-    
-    max_passengers = ferry_settings.get("max_passengers_per_trip", 150)
-    max_vehicles = ferry_settings.get("max_vehicles_per_trip", 20)
-    
+    if cancelled_routes:
+        trips = [t for t in trips if t["destination"].lower() not in cancelled_routes]
+        if not trips:
+            return _cancelled(cancellations[0])
+
+    # Each crossing has its own boatload: outbound and return do not share seats.
+    usage = await departure_usage("ferry", date)
+    max_passengers = ferry_settings.get("max_passengers_per_trip", MAX_FERRY_PASSENGERS)
+    max_vehicles = ferry_settings.get("max_vehicles_per_trip", MAX_FERRY_VEHICLES)
+    for trip in trips:
+        taken = usage.get(
+            departure_key("ferry", date, trip["destination"], trip["trip_type"]),
+            {"seats": 0, "vehicles": 0},
+        )
+        trip["seats_remaining"] = _remaining(max_passengers, taken["seats"])
+        trip["vehicles_remaining"] = _remaining(max_vehicles, taken["vehicles"])
+
     return {
         "date": date,
         "has_service": len(trips) > 0,
         "day": day_schedule.get("day_label"),
         "trips": trips,
-        "announcements": await _list_public_transport_announcements("ferry", date, destination),
+        "announcements": announcements,
         "capacity": {
-            "passengers_remaining": max(0, max_passengers - booked_passengers),
-            "vehicles_remaining": max(0, max_vehicles - booked_vehicles),
+            # Best departure of the day; the exact figures are on each trip.
+            "passengers_remaining": max((t["seats_remaining"] for t in trips), default=0),
+            "vehicles_remaining": max((t["vehicles_remaining"] for t in trips), default=0),
             "max_passengers": max_passengers,
             "max_vehicles": max_vehicles
         },
         "vehicle_types": ferry_settings.get("vehicle_types", []),
         "child_free_age": ferry_settings.get("child_free_age", CHILD_FREE_AGE)
+    }
+
+
+@router.get("/ferry/calendar")
+async def get_ferry_calendar(
+    start: Optional[str] = None,
+    days: int = Query(14, ge=1, le=31),
+):
+    """Service status for each of the next `days` days, so clients need no rule."""
+    return {"days": [
+        _calendar_day(await get_ferry_trips(date=date, destination=None))
+        for date in _calendar_dates(start, days)
+    ]}
+
+
+def _calendar_day(day: dict) -> dict:
+    return {
+        "date": day["date"],
+        "has_service": bool(day.get("has_service")),
+        "message": day.get("message"),
+        "trips": day.get("trips", []),
     }
 
 
@@ -379,6 +493,10 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     except ValueError:
         raise HTTPException(status_code=400, detail="Format de date invalide")
     
+    _check_booking_basics(trip_date, booking.passengers)
+    if booking.trip_type not in ("aller", "retour"):
+        raise HTTPException(status_code=400, detail="Sens de traversée invalide")
+
     weekday = trip_date.weekday()
     _, schedule_by_weekday = await get_dynamic_ferry_schedule()
     ferry_settings = await get_ferry_settings()
@@ -409,7 +527,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     if cancellation:
         raise HTTPException(
             status_code=400,
-            detail=cancellation.get("message") or cancellation.get("title") or "Cette traversee est annulee",
+            detail=cancellation.get("message") or cancellation.get("title") or "Cette traversée est annulée",
         )
     
     # Get departure time for selected destination
@@ -424,30 +542,6 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     
     trip_time = departure_time if booking.trip_type == "aller" else return_time
     
-    # Check capacity
-    booked_passengers = await db.tickets.count_documents({
-        "type": "ferry",
-        "event_date": booking.date,
-        "destination": booking.destination,
-        "status": {"$ne": "cancelled"}
-    })
-    booked_vehicles = await db.ferry_vehicles.count_documents({
-        "date": booking.date,
-        "destination": booking.destination,
-        "status": {"$ne": "cancelled"}
-    })
-    
-    max_passengers = ferry_settings.get("max_passengers_per_trip", 150)
-    max_vehicles = ferry_settings.get("max_vehicles_per_trip", 20)
-    
-    if booked_passengers + len(booking.passengers) > max_passengers:
-        remaining = max_passengers - booked_passengers
-        raise HTTPException(status_code=400, detail=f"Capacite insuffisante. Places restantes: {remaining}")
-    
-    if booked_vehicles + len(booking.vehicles) > max_vehicles:
-        remaining = max_vehicles - booked_vehicles
-        raise HTTPException(status_code=400, detail=f"Capacite vehicules insuffisante. Places restantes: {remaining}")
-    
     passenger_price = ferry_settings.get("passenger_price", FERRY_PASSENGER_PRICE)
     child_free_age = ferry_settings.get("child_free_age", CHILD_FREE_AGE)
     vehicle_types = {vt["type"]: vt for vt in ferry_settings.get("vehicle_types", [])}
@@ -455,14 +549,17 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     # Calculate total
     passenger_total = 0
     for p in booking.passengers:
-        if p.age and p.age < child_free_age:
+        if p.age is not None and p.age < child_free_age:
             continue  # Free for children
         passenger_total += passenger_price
     
     vehicle_total = 0
     for v in booking.vehicles:
-        vt = vehicle_types.get(v.vehicle_type, {})
-        vehicle_total += vt.get("price", 0)
+        vt = vehicle_types.get(v.vehicle_type)
+        # A type without a price is not on sale, whoever calls the API.
+        if vt is None or not vt.get("price"):
+            raise HTTPException(status_code=400, detail="Type de véhicule non disponible")
+        vehicle_total += vt["price"]
     
     total_price = passenger_total + vehicle_total
     
@@ -475,18 +572,26 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
     
     final_total = total_price - discount
 
-    use_waafi = waafipay.is_available() and booking.payment_method == "waafi"
-    if waafipay.is_available() and booking.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
-    if use_waafi and waafipay.is_api_configured() and not (booking.payer_phone or user.get("phone")):
-        raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
+    mode = resolve_payment_mode(
+        amount=final_total,
+        payment_method=booking.payment_method,
+        phone=booking.payer_phone or user.get("phone"),
+    )
+    use_waafi = mode == GATEWAY
     ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    payment_status = "pending" if use_waafi else mode
     ticket_ids = []
     vehicle_ids = []
+
+    # Last check before anything is written: it takes the seats at once.
+    # Everyone on board counts, children and vehicle occupants included.
+    hold, left = await _hold_departure(
+        "ferry", booking.date, booking.destination, booking.trip_type,
+        seats=len(booking.passengers) + sum(len(v.passenger_names) for v in booking.vehicles),
+        vehicles=len(booking.vehicles),
+        max_seats=ferry_settings.get("max_passengers_per_trip", MAX_FERRY_PASSENGERS),
+        max_vehicles=ferry_settings.get("max_vehicles_per_trip", MAX_FERRY_VEHICLES),
+    )
 
     # Create tickets
     tickets_created = []
@@ -500,14 +605,14 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
             departure=booking.date,
         )
 
-        is_child = passenger.age and passenger.age < child_free_age
+        is_child = passenger.age is not None and passenger.age < child_free_age
         ticket_price = 0 if is_child else passenger_price
 
         ticket_doc = {
             "id": ticket_id,
             "type": "ferry",
             "event_id": "ferry",
-            "event_title": f"Ferry Djibouti - {booking.destination}",
+            "event_title": ferry_title(booking.destination, booking.trip_type),
             "event_date": booking.date,
             "event_time": trip_time,
             "event_venue": "Port de Djibouti",
@@ -553,6 +658,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
         vehicle_doc = {
             "id": vehicle_id,
             "date": booking.date,
+            "event_time": trip_time,
             "destination": booking.destination,
             "trip_type": booking.trip_type,
             "vehicle_type": vehicle.vehicle_type,
@@ -578,7 +684,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
         })
 
     if use_waafi:
-        description = f"D-Billet Ferry Djibouti - {booking.destination}"
+        description = f"D-Billet {ferry_title(booking.destination, booking.trip_type)}"
         if waafipay.is_api_configured():
             payment = await pay_with_waafi_wallet(
                 user=user,
@@ -589,9 +695,10 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
                 description=description,
                 account_no=booking.payer_phone or user.get("phone"),
                 promo_code=promo.get("code") if promo else None,
+                sold_adjustments=[hold],
             )
             return {
-                "message": "Paiement Waafi reussi",
+                "message": "Paiement Waafi réussi",
                 "requires_payment": False,
                 "paid": True,
                 "reference_id": payment["reference_id"],
@@ -613,6 +720,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
             vehicle_ids=vehicle_ids,
             description=description,
             promo_code=promo.get("code") if promo else None,
+            sold_adjustments=[hold],
         )
         return {
             "message": "Redirection vers le paiement WaafiPay",
@@ -632,7 +740,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
         await _record_transport_promo_usage(promo, final_total)
 
     return {
-        "message": "Reservation confirmee",
+        "message": "Réservation confirmée",
         "requires_payment": False,
         "tickets": tickets_created,
         "vehicles": vehicles_created,
@@ -647,10 +755,7 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
             "time": trip_time,
             "type": booking.trip_type
         },
-        "remaining_capacity": {
-            "passengers": max_passengers - booked_passengers - len(booking.passengers),
-            "vehicles": max_vehicles - booked_vehicles - len(booking.vehicles)
-        }
+        "remaining_capacity": left,
     }
 
 
@@ -660,7 +765,7 @@ async def get_vehicle_types():
     ferry_settings = await get_ferry_settings()
     return {
         "vehicle_types": ferry_settings.get("vehicle_types", []),
-        "message": "Prix a configurer par l'organisateur" if not any(vt.get("price", 0) > 0 for vt in ferry_settings.get("vehicle_types", [])) else None
+        "message": "Prix à configurer par l'organisateur" if not any(vt.get("price", 0) > 0 for vt in ferry_settings.get("vehicle_types", [])) else None
     }
 
 
@@ -688,7 +793,7 @@ async def get_train_trips(date: str):
         return {
             "date": date,
             "has_service": False,
-            "message": cancellation.get("message") or cancellation.get("title") or "Voyage annule",
+            "message": cancellation.get("message") or cancellation.get("title") or "Voyage annulé",
             "announcement": cancellation,
             "trips": [],
         }
@@ -700,6 +805,9 @@ async def get_train_trips(date: str):
         trips = [{"departure": "Djibouti", "arrival": "Ali Sabieh", "departure_time": departure_time, "price": price}]
     else:
         trips = [{"departure": "Ali Sabieh", "arrival": "Djibouti", "departure_time": departure_time, "price": price}]
+
+    taken = (await departure_usage("train", date)).get(departure_key("train", date), {"seats": 0})
+    trips[0]["seats_remaining"] = _remaining(train_settings.get("max_passengers_per_trip"), taken["seats"])
     
     return {
         "date": date,
@@ -711,6 +819,18 @@ async def get_train_trips(date: str):
     }
 
 
+@router.get("/train/calendar")
+async def get_train_calendar(
+    start: Optional[str] = None,
+    days: int = Query(14, ge=1, le=31),
+):
+    """Service status for each of the next `days` days, so clients need no rule."""
+    return {"days": [
+        _calendar_day(await get_train_trips(date=date))
+        for date in _calendar_dates(start, days)
+    ]}
+
+
 @router.post("/train/book")
 async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_current_user)):
     try:
@@ -718,6 +838,8 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     except ValueError:
         raise HTTPException(status_code=400, detail="Format de date invalide")
     
+    _check_booking_basics(trip_date, booking.passengers)
+
     day = trip_date.day
     is_odd = day % 2 == 1
     
@@ -734,11 +856,13 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     if cancellation:
         raise HTTPException(
             status_code=400,
-            detail=cancellation.get("message") or cancellation.get("title") or "Ce voyage est annule",
+            detail=cancellation.get("message") or cancellation.get("title") or "Ce voyage est annulé",
         )
     
     settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
     train_settings = settings.get("train", {}) if settings else {}
+    if not train_settings.get("active", True):
+        raise HTTPException(status_code=400, detail="Service train suspendu")
     departure_time = train_settings.get("departure_time", "06:00")
     price = train_settings.get("price", TRAIN_PRICE)
     
@@ -750,17 +874,21 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
         discount = _calculate_discount_amount(total_price, promo)
     final_total = total_price - discount
 
-    use_waafi = waafipay.is_available() and booking.payment_method == "waafi"
-    if waafipay.is_available() and booking.payment_method != "waafi":
-        raise HTTPException(
-            status_code=400,
-            detail="Seul le paiement WaafiPay est disponible actuellement. D-Money et CAC Pay arrivent bientot.",
-        )
-    if use_waafi and waafipay.is_api_configured() and not (booking.payer_phone or user.get("phone")):
-        raise HTTPException(status_code=400, detail="Numero Waafi requis pour le paiement.")
+    mode = resolve_payment_mode(
+        amount=final_total,
+        payment_method=booking.payment_method,
+        phone=booking.payer_phone or user.get("phone"),
+    )
+    use_waafi = mode == GATEWAY
     ticket_status = "pending" if use_waafi else "valid"
-    payment_status = "pending" if use_waafi else "simulated"
+    payment_status = "pending" if use_waafi else mode
     ticket_ids = []
+
+    # No default: the operator has to give the real number of seats.
+    hold, left = await _hold_departure(
+        "train", booking.date, seats=len(booking.passengers),
+        max_seats=train_settings.get("max_passengers_per_trip"),
+    )
 
     tickets_created = []
     for passenger in booking.passengers:
@@ -780,7 +908,7 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
             "event_title": f"Train {booking.departure} - {booking.arrival}",
             "event_date": booking.date,
             "event_time": departure_time,
-            "event_venue": f"Gare de {booking.departure}",
+            "event_venue": f"Gare d'{booking.departure}" if booking.departure[:1] in "AEIOU" else f"Gare de {booking.departure}",
             "ticket_type": "Train",
             "passenger_name": passenger.full_name,
             "passenger_phone": passenger.phone,
@@ -810,9 +938,10 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
                 description=description,
                 account_no=booking.payer_phone or user.get("phone"),
                 promo_code=promo.get("code") if promo else None,
+                sold_adjustments=[hold],
             )
             return {
-                "message": "Paiement Waafi reussi",
+                "message": "Paiement Waafi réussi",
                 "requires_payment": False,
                 "paid": True,
                 "reference_id": payment["reference_id"],
@@ -831,6 +960,7 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
             ticket_ids=ticket_ids,
             description=description,
             promo_code=promo.get("code") if promo else None,
+            sold_adjustments=[hold],
         )
         return {
             "message": "Redirection vers le paiement WaafiPay",
@@ -848,7 +978,7 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
         await _record_transport_promo_usage(promo, final_total)
 
     return {
-        "message": "Reservation confirmee",
+        "message": "Réservation confirmée",
         "requires_payment": False,
         "tickets": tickets_created,
         "subtotal": total_price,
@@ -860,5 +990,6 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
             "departure": booking.departure,
             "arrival": booking.arrival,
             "time": departure_time
-        }
+        },
+        "remaining_capacity": {"passengers": left["passengers"]},
     }

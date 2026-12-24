@@ -18,7 +18,10 @@ except ImportError:
 
 from fastapi.responses import RedirectResponse
 
-from config import db, FRONTEND_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+from config import (
+    ALLOW_PASSWORDLESS_PHONE_LOGIN, db, FRONTEND_URL,
+    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+)
 from models import (
     UserRegister, UserLogin,
     UserResponse, TokenResponse
@@ -132,17 +135,21 @@ async def _upsert_google_user(email: str, name: str, picture: Optional[str]):
 )
 async def register(user_data: UserRegister):
     """Register with email/phone and password"""
-    query = {}
+    # Guest rows share phone numbers with real accounts: they never count as one.
+    query = {"role": {"$ne": "guest"}}
     if user_data.email:
         query["email"] = user_data.email
     elif user_data.phone:
         query["phone"] = user_data.phone
     else:
-        raise HTTPException(status_code=400, detail="Email ou telephone requis")
+        raise HTTPException(status_code=400, detail="Email ou téléphone requis")
+    # An account without a password could never be signed in to again.
+    if not user_data.password or len(user_data.password) < 6:
+        raise HTTPException(status_code=400, detail="Mot de passe requis (6 caractères minimum)")
     
     existing = await db.users.find_one(query)
     if existing:
-        raise HTTPException(status_code=400, detail="Cet identifiant est deja utilise")
+        raise HTTPException(status_code=400, detail="Cet identifiant est déjà utilisé")
     
     user_id = str(uuid.uuid4())
     user_doc = {
@@ -176,21 +183,27 @@ async def register(user_data: UserRegister):
 )
 async def login(user_data: UserLogin):
     """Login with email/phone and password"""
-    query = {}
+    query = {"role": {"$ne": "guest"}}
     if user_data.email:
         query["email"] = user_data.email
     elif user_data.phone:
         query["phone"] = user_data.phone
     else:
-        raise HTTPException(status_code=400, detail="Email ou telephone requis")
+        raise HTTPException(status_code=400, detail="Email ou téléphone requis")
+    # The password check used to be skipped when the field was missing, which
+    # handed out a token for any known email. It is now mandatory.
+    if not user_data.password:
+        raise HTTPException(status_code=400, detail="Mot de passe requis")
     
     user = await db.users.find_one(query)
     if not user:
         raise HTTPException(status_code=401, detail="Identifiant incorrect")
     
-    if user_data.password and user.get("hashed_password"):
-        if not verify_password(user_data.password, user["hashed_password"]):
-            raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    # Google accounts have no password: they sign in through Google only.
+    if not user.get("hashed_password"):
+        raise HTTPException(status_code=401, detail="Ce compte se connecte avec Google")
+    if not verify_password(user_data.password, user["hashed_password"]):
+        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
     
     token = create_access_token({"sub": user["id"]})
     return TokenResponse(
@@ -211,8 +224,20 @@ async def login(user_data: UserLogin):
     dependencies=[Depends(rate_limited("phone-login", max_calls=10, period_seconds=60))],
 )
 async def phone_login(data: PhoneLoginRequest):
-    """Quick login/register with phone number only (no OTP)"""
-    user = await db.users.find_one({"phone": data.phone})
+    """
+    Quick login/register with phone number only (no OTP).
+
+    Development only: nothing proves the caller owns the number. Even there,
+    accounts with privileges are refused.
+    """
+    if not ALLOW_PASSWORDLESS_PHONE_LOGIN:
+        raise HTTPException(
+            status_code=403,
+            detail="La connexion par téléphone n'est pas encore disponible",
+        )
+    user = await db.users.find_one({"phone": data.phone, "role": {"$ne": "guest"}})
+    if user and user.get("role", "user") != "user":
+        raise HTTPException(status_code=403, detail="Connexion par mot de passe requise")
     
     if not user:
         user_id = str(uuid.uuid4())
@@ -241,22 +266,18 @@ async def phone_login(data: PhoneLoginRequest):
 
 # ============== GUEST CHECKOUT ==============
 
-@router.post("/guest-session")
+@router.post(
+    "/guest-session",
+    dependencies=[Depends(rate_limited("guest-session", max_calls=10, period_seconds=300))],
+)
 async def create_guest_session(data: GuestCheckoutRequest):
-    """Create a guest session for checkout without full registration"""
-    existing = await db.users.find_one({"phone": data.phone})
-    
-    if existing:
-        token = create_access_token({"sub": existing["id"], "guest": False})
-        return {
-            "token": token,
-            "user_id": existing["id"],
-            "full_name": existing["full_name"],
-            "phone": data.phone,
-            "is_new": False,
-            "message": "Compte existant trouve"
-        }
-    
+    """
+    Create a guest session for checkout without full registration.
+
+    Always a brand new, isolated guest. It used to return a token for whichever
+    account already held the phone number, so knowing a number was enough to
+    take that account over, administrators included.
+    """
     guest_id = str(uuid.uuid4())
     guest_doc = {
         "id": guest_id,
@@ -274,7 +295,7 @@ async def create_guest_session(data: GuestCheckoutRequest):
         "full_name": data.full_name,
         "phone": data.phone,
         "is_new": True,
-        "message": "Session invitee creee"
+        "message": "Session invitée créée"
     }
 
 
@@ -292,7 +313,7 @@ async def start_google_login(request: Request, redirect_to: Optional[str] = None
     if not _is_google_auth_enabled():
         raise HTTPException(
             status_code=503,
-            detail="Connexion Google non configuree pour cet environnement",
+            detail="Connexion Google non configurée pour cet environnement",
         )
 
     callback_url = str(request.url_for("google_callback"))
@@ -550,7 +571,7 @@ async def get_me(
         except Exception:
             pass
     
-    raise HTTPException(status_code=401, detail="Non authentifie")
+    raise HTTPException(status_code=401, detail="Non authentifié")
 
 
 @router.post("/logout")
@@ -569,4 +590,4 @@ async def logout(
         samesite="none"
     )
     
-    return {"message": "Deconnexion reussie"}
+    return {"message": "Déconnexion réussie"}

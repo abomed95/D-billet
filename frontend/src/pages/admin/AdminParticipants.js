@@ -64,7 +64,7 @@ const AdminParticipants = () => {
   if (!data) {
     return (
       <div className="text-center py-12">
-        <p className="text-gray-400">Événement non trouvé</p>
+        <p className="text-muted-foreground">Événement non trouvé</p>
         <Link to="/admin/events" className="text-primary hover:underline">
           Retour aux événements
         </Link>
@@ -83,10 +83,10 @@ const AdminParticipants = () => {
           <ArrowLeft size={20} />
         </Link>
         <div>
-          <h1 className="font-unbounded font-bold text-2xl text-white">
+          <h1 className="font-display font-bold text-2xl text-foreground">
             Liste des Participants
           </h1>
-          <p className="text-gray-400">{data.total_participants} participant(s)</p>
+          <p className="text-muted-foreground">{data.total_participants} participant(s)</p>
         </div>
       </div>
 
@@ -102,55 +102,55 @@ const AdminParticipants = () => {
       <div className="panel-card overflow-hidden">
         {data.participants.length === 0 ? (
           <div className="p-12 text-center">
-            <Users className="mx-auto text-gray-500 mb-4" size={48} />
-            <p className="text-gray-400">Aucun participant pour cet événement</p>
+            <Users className="mx-auto text-muted-foreground mb-4" size={48} />
+            <p className="text-muted-foreground">Aucun participant pour cet événement</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-white/5">
+              <thead className="bg-muted">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Nom
                   </th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Téléphone
                   </th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Statut
                   </th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Date d'achat
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/10">
+              <tbody className="divide-y divide-border">
                 {data.participants.map((participant, index) => (
-                  <tr key={participant.ticket_id} className="hover:bg-white/5">
+                  <tr key={participant.ticket_id} className="hover:bg-muted">
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-white font-medium">
+                      <span className="text-foreground font-medium">
                         {participant.holder_name || 'N/A'}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-gray-300 font-mono">
+                      <span className="text-foreground/80 font-mono">
                         {participant.phone_number || 'N/A'}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {participant.is_used ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-gray-600/20 text-gray-400">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-secondary text-muted-foreground">
                           <CheckCircle size={12} />
                           Utilisé
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-green-500/20 text-green-400">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-accent text-success">
                           <CheckCircle size={12} />
                           Valide
                         </span>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-gray-400">
+                    <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
                       {new Date(participant.purchase_date).toLocaleDateString('fr-FR', {
                         day: 'numeric',
                         month: 'short',

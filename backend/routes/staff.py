@@ -8,13 +8,23 @@ import logging
 import uuid
 
 from config import db
+from routes.transport import DJIBOUTI_TZ
 from models import (
     BatchScanRequest,
     StaffCreate, StaffUpdate, StaffLogin, StaffResponse, StaffTokenResponse,
     ScanRequest
 )
 from services import (
+    boarding_place,
+    departure_key,
+    find_pass,
+    find_staff,
+    find_vehicles,
+    holder_of,
     parse_qr_payload,
+    rate_limited,
+    staff_services,
+    staff_username_taken,
     ticket_public_key,
     verify_password, hash_password, create_staff_token,
     generate_staff_password, get_current_staff, get_organizer_user
@@ -25,55 +35,138 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Staff"])
 
 
+def _local_time(stamp: Optional[str]) -> str:
+    """Stored in UTC, read by an agent standing in Djibouti."""
+    try:
+        moment = datetime.fromisoformat(stamp).astimezone(DJIBOUTI_TZ)
+    except (TypeError, ValueError):
+        return "heure inconnue"
+    return moment.strftime("%d/%m/%Y %H:%M")
+
+
+
+NOT_ASSIGNED = "Vous n'êtes pas affecté à ce contrôle"
+
+
+def _elsewhere(staff: dict) -> str:
+    return "Billet pour un autre " + ("départ" if staff.get("is_transport") else "événement")
+
+
 # ============== STAFF AUTH ==============
 
-@router.post("/staff/login", response_model=StaffTokenResponse)
+def _staff_response(staff: dict) -> StaffResponse:
+    services = staff_services(staff)
+    return StaffResponse(
+        id=staff["id"],
+        organizer_id=staff.get("organizer_id"),
+        username=staff["username"],
+        full_name=staff["full_name"],
+        assigned_events=staff.get("assigned_events", []),
+        transport_type=("both" if len(services) > 1 else services[0]) if services else None,
+        active=staff.get("active", True),
+        created_at=staff.get("created_at", ""),
+    )
+
+
+@router.post(
+    "/staff/login",
+    response_model=StaffTokenResponse,
+    dependencies=[Depends(rate_limited("staff-login", max_calls=10, period_seconds=60))],
+)
 async def staff_login(data: StaffLogin):
-    """Staff member login - returns JWT token with 24h expiration"""
-    staff = await db.staff_accounts.find_one({"username": data.username}, {"_id": 0})
-    
+    """Sign in an event or transport agent - returns a JWT valid for 24h."""
+    username = data.username.strip()
+    # Transport organizers' agents are stored in lower case.
+    matches = await find_staff({"username": {"$in": list({username, username.lower()})}})
+    # The same name may already exist on both sides: the password decides.
+    staff = next((m for m in matches if verify_password(data.password, m["password_hash"])), None)
     if not staff:
-        raise HTTPException(status_code=401, detail="Identifiant incorrect")
-    
-    if not verify_password(data.password, staff["password_hash"]):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
-    
+        raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect")
     if not staff.get("active", True):
-        raise HTTPException(status_code=403, detail="Compte desactive par l'organisateur")
-    
-    token = create_staff_token({"sub": staff["id"]})
-    
+        raise HTTPException(status_code=403, detail="Compte désactivé par l'organisateur")
+
     return StaffTokenResponse(
-        access_token=token,
-        staff=StaffResponse(
-            id=staff["id"],
-            organizer_id=staff["organizer_id"],
-            username=staff["username"],
-            full_name=staff["full_name"],
-            assigned_events=staff.get("assigned_events", []),
-            active=staff.get("active", True),
-            created_at=staff["created_at"]
-        )
+        access_token=create_staff_token({"sub": staff["id"]}),
+        staff=_staff_response(staff),
     )
 
 
 @router.get("/staff/me")
 async def get_staff_me(staff: dict = Depends(get_current_staff)):
     """Get current staff member info"""
-    return StaffResponse(
-        id=staff["id"],
-        organizer_id=staff["organizer_id"],
-        username=staff["username"],
-        full_name=staff["full_name"],
-        assigned_events=staff.get("assigned_events", []),
-        active=staff.get("active", True),
-        created_at=staff["created_at"]
+    return _staff_response(staff)
+
+
+# ============== WHAT AN AGENT MAY CONTROL ==============
+# Event staff control the events assigned to them. Transport agents control the
+# departures of their service, named by the same key as the seat counters
+# ("train:2026-12-23", "ferry:2026-12-24:obock:retour"). The key travels in the
+# `event_id` field, so devices handle both the same way, offline included.
+
+def _departure_of(ticket: dict) -> str:
+    return departure_key(
+        ticket.get("type") or "", ticket.get("event_date") or "",
+        ticket.get("destination") or "", ticket.get("trip_type") or "",
     )
+
+
+def _may_control(staff: dict, event_id: str) -> bool:
+    if staff.get("is_transport"):
+        return event_id.split(":")[0] in staff_services(staff) and ":" in event_id
+    return event_id in staff.get("assigned_events", [])
+
+
+def _belongs_to(ticket: dict, event_id: str, staff: dict) -> bool:
+    if staff.get("is_transport"):
+        return _departure_of(ticket) == event_id
+    return ticket.get("event_id") == event_id
+
+
+def _trip_title(ticket: dict) -> str:
+    if ticket.get("type") == "ferry":
+        ends = ["Djibouti", ticket.get("destination") or ""]
+        return "Ferry " + " → ".join(ends if ticket.get("trip_type") != "retour" else ends[::-1])
+    return ticket.get("event_title") or ""
+
+
+async def _upcoming_departures(staff: dict) -> list:
+    """Departures with confirmed tickets, from today to a week ahead."""
+    today = datetime.now(DJIBOUTI_TZ).date()
+    dates = [(today + timedelta(days=n)).isoformat() for n in range(8)]
+    tickets = await db.tickets.find(
+        {
+            "type": {"$in": staff_services(staff)},
+            "event_date": {"$in": dates},
+            "status": {"$in": ["valid", "used"]},
+        },
+        {"_id": 0, "type": 1, "event_title": 1, "event_date": 1, "event_time": 1,
+         "event_venue": 1, "destination": 1, "trip_type": 1, "status": 1},
+    ).to_list(None)
+    if "ferry" in staff_services(staff):
+        tickets += await find_vehicles({"date": {"$in": dates}, "status": {"$in": ["valid", "used"]}})
+
+    departures = {}
+    for ticket in tickets:
+        entry = departures.setdefault(_departure_of(ticket), {
+            "id": _departure_of(ticket),
+            "title": _trip_title(ticket),
+            "date": ticket["event_date"],
+            "time": ticket.get("event_time") or "",
+            "venue": boarding_place(ticket),
+            "total_tickets": 0,
+            "scanned_tickets": 0,
+        })
+        entry["total_tickets"] += 1
+        entry["scanned_tickets"] += ticket["status"] == "used"
+    return sorted(departures.values(), key=lambda d: (d["date"], d["time"], d["id"]))
 
 
 @router.get("/staff/events")
 async def get_staff_events(staff: dict = Depends(get_current_staff)):
-    """Get events assigned to staff member"""
+    """Events assigned to this agent, or the departures of a transport agent."""
+    if staff.get("is_transport"):
+        return await _upcoming_departures(staff)
+
     assigned_ids = staff.get("assigned_events", [])
     
     if not assigned_ids:
@@ -125,11 +218,17 @@ async def staff_manifest(
     keep the buyer's name on the server: a manifest sits on a phone, so it
     should hold no more than the check actually requires.
     """
-    if event_id not in staff.get("assigned_events", []):
-        raise HTTPException(status_code=403, detail="Vous n'etes pas assigne a cet evenement")
+    if not _may_control(staff, event_id):
+        raise HTTPException(status_code=403, detail=NOT_ASSIGNED)
+
+    if staff.get("is_transport"):
+        service, date = event_id.split(":")[:2]
+        scope = {"type": service, "event_date": date}
+    else:
+        scope = {"event_id": event_id}
 
     query: dict = {
-        "event_id": event_id,
+        **scope,
         # `used` is included so a device knows what was already scanned before
         # it lost the network, instead of waving through a second entry.
         "status": {"$in": ["valid", "used"]},
@@ -145,17 +244,25 @@ async def staff_manifest(
             "ticket_type": 1,
             "status": 1,
             "passenger_name": 1,
+            "event_id": 1,
             "event_title": 1,
             "event_date": 1,
+            "type": 1,
+            "destination": 1,
+            "trip_type": 1,
         },
     ).to_list(50000)
+    # Going out and coming back share a date: keep the chosen departure only.
+    if staff.get("is_transport") and service == "ferry":
+        tickets += await find_vehicles({"date": date, "status": query["status"]})
+    tickets = [t for t in tickets if _belongs_to(t, event_id, staff)]
 
     entries = [
         {
             "ticket_id": ticket["id"],
             "ticket_type": ticket.get("ticket_type", "Standard"),
             "status": ticket.get("status", "valid"),
-            **({"holder": ticket["passenger_name"]} if ticket.get("passenger_name") else {}),
+            **({"holder": holder_of(ticket)} if holder_of(ticket) else {}),
         }
         for ticket in tickets
     ]
@@ -163,7 +270,9 @@ async def staff_manifest(
     first = tickets[0] if tickets else {}
     return {
         "event_id": event_id,
-        "event_title": first.get("event_title", ""),
+        "event_title": (
+            _trip_title(first) if staff.get("is_transport") else first.get("event_title", "")
+        ),
         "date": date or first.get("event_date", ""),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         # Lets the device verify signatures without a second round trip.
@@ -199,8 +308,8 @@ async def staff_scans_batch(
             return {"scan_id": scan.scan_id, "ticket_id": scan.ticket_id,
                     "status": status, "message": message, **extra}
 
-        if scan.event_id not in staff.get("assigned_events", []):
-            results.append(outcome("forbidden", "Non assigne a cet evenement"))
+        if not _may_control(staff, scan.event_id):
+            results.append(outcome("forbidden", NOT_ASSIGNED))
             continue
 
         # Already synced? Report what it did the first time and move on.
@@ -208,26 +317,26 @@ async def staff_scans_batch(
         if existing:
             results.append(outcome(
                 "duplicate",
-                "Scan deja synchronise",
+                "Scan déjà synchronisé",
                 first_status=existing.get("status"),
             ))
             continue
 
-        ticket = await db.tickets.find_one({"id": scan.ticket_id}, {"_id": 0})
+        ticket, collection = await find_pass(scan.ticket_id)
         if not ticket:
             results.append(outcome("not_found", "Billet inconnu"))
             await _record_offline_scan(scan, staff, ticket, "not_found", now)
             continue
 
-        if ticket.get("event_id") != scan.event_id:
-            results.append(outcome("wrong_event", "Billet pour un autre evenement"))
+        if not _belongs_to(ticket, scan.event_id, staff):
+            results.append(outcome("wrong_event", _elsewhere(staff)))
             await _record_offline_scan(scan, staff, ticket, "wrong_event", now)
             continue
 
         if ticket.get("status") not in ("valid", "used"):
             message = (
-                "Billet non paye" if ticket.get("status") == "pending"
-                else "Billet annule" if ticket.get("status") == "cancelled"
+                "Billet non payé" if ticket.get("status") == "pending"
+                else "Billet annulé" if ticket.get("status") == "cancelled"
                 else "Billet invalide"
             )
             results.append(outcome("invalid", message))
@@ -237,7 +346,7 @@ async def staff_scans_batch(
         # Claim the ticket only while it is still valid. Two devices syncing the
         # same ticket at the same time must not both come back "recorded": the
         # loser of this conditional update is reported as a conflict.
-        claimed = await db.tickets.update_one(
+        claimed = await collection.update_one(
             {"id": scan.ticket_id, "status": "valid"},
             {"$set": {
                 "status": "used",
@@ -250,18 +359,18 @@ async def staff_scans_batch(
         )
 
         if claimed.matched_count == 1:
-            results.append(outcome("recorded", "Scan enregistre"))
+            results.append(outcome("recorded", "Scan enregistré"))
             await _record_offline_scan(scan, staff, ticket, "valid", now)
             continue
 
         # Someone got there first.
-        current = await db.tickets.find_one({"id": scan.ticket_id}, {"_id": 0}) or {}
+        current = (await find_pass(scan.ticket_id))[0] or {}
         other_device = current.get("scanned_by_device")
         same_device = other_device == scan.device_id
         results.append(outcome(
             "duplicate" if same_device else "conflict",
-            "Scan deja enregistre par cet appareil" if same_device
-            else "ALERTE: billet deja scanne sur un autre appareil",
+            "Scan déjà enregistré par cet appareil" if same_device
+            else "ALERTE: billet déjà scanné sur un autre appareil",
             first_scanned_at=current.get("scanned_at"),
             first_scanned_by=current.get("scanned_by_name"),
             first_device=other_device,
@@ -293,10 +402,10 @@ async def _record_offline_scan(scan, staff: dict, ticket: dict | None, status: s
             "offline": True,
             "qr_code": "",
             "event_title": (ticket or {}).get("event_title", ""),
-            "client_name": (ticket or {}).get("passenger_name") or "",
+            "client_name": holder_of(ticket or {}),
             "ticket_type": (ticket or {}).get("ticket_type", ""),
             "status": status,
-            "message": "Synchronise depuis un appareil hors ligne",
+            "message": "Synchronisé depuis un appareil hors ligne",
             "scanned_at": scan.scanned_at,
             "synced_at": now,
         })
@@ -309,8 +418,8 @@ async def _record_offline_scan(scan, staff: dict, ticket: dict | None, status: s
 @router.post("/staff/scan")
 async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current_staff)):
     """Scan a ticket QR code - returns validation result"""
-    if data.event_id not in staff.get("assigned_events", []):
-        raise HTTPException(status_code=403, detail="Vous n'etes pas assigne a cet evenement")
+    if not _may_control(staff, data.event_id):
+        raise HTTPException(status_code=403, detail=NOT_ASSIGNED)
     
     claims = parse_qr_payload(data.qr_code)
     if claims["signed"] and not claims["valid_signature"]:
@@ -319,11 +428,12 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
 
     # Match on the ticket id carried by the QR; fall back to the stored payload
     # so tickets issued before signing keep scanning.
-    ticket = None
+    ticket, collection = None, db.tickets
     if claims["ticket_id"]:
-        ticket = await db.tickets.find_one({"id": claims["ticket_id"]}, {"_id": 0})
+        ticket, collection = await find_pass(claims["ticket_id"])
     if not ticket:
         ticket = await db.tickets.find_one({"qr_code_data": data.qr_code}, {"_id": 0})
+        collection = db.tickets
     
     scan_log = {
         "id": str(uuid.uuid4()),
@@ -341,66 +451,66 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
             "client_name": "",
             "ticket_type": "",
             "status": "invalid",
-            "message": "QR code invalide - Billet non trouve"
+            "message": "QR code invalide - Billet non trouvé"
         })
         await db.scan_logs.insert_one(scan_log)
         return {
             "status": "invalid",
             "message": "QR code invalide",
-            "details": "Ce billet n'existe pas dans le systeme",
+            "details": "Ce billet n'existe pas dans le système",
             "vibration": "error"
         }
     
-    if ticket.get("event_id") != data.event_id:
+    if not _belongs_to(ticket, data.event_id, staff):
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or "",
+            "client_name": holder_of(ticket),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "invalid",
-            "message": "Billet pour un autre evenement"
+            "message": _elsewhere(staff)
         })
         await db.scan_logs.insert_one(scan_log)
         return {
             "status": "invalid",
-            "message": "Mauvais evenement",
-            "details": f"Ce billet est pour: {ticket.get('event_title', 'Autre evenement')}",
+            "message": "Mauvais départ" if staff.get("is_transport") else "Mauvais événement",
+            "details": f"Ce billet est pour : {_trip_title(ticket)}, {ticket.get('event_date', '')}",
             "vibration": "error"
         }
     
     if ticket.get("status") == "used":
-        first_scan_time = ticket.get("scanned_at", "Heure inconnue")
+        first_scan_time = _local_time(ticket.get("scanned_at") or ticket.get("used_at"))
         first_scanner = ticket.get("scanned_by_name", "Agent inconnu")
         
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or ticket.get("user_name", ""),
+            "client_name": holder_of(ticket) or ticket.get("user_name", ""),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "already_scanned",
-            "message": f"Deja scanne a {first_scan_time} par {first_scanner}"
+            "message": f"Déjà scanné le {first_scan_time} par {first_scanner}"
         })
         await db.scan_logs.insert_one(scan_log)
         return {
             "status": "already_scanned",
-            "message": "ALERTE: Billet deja utilise!",
-            "details": f"Scanne le {first_scan_time}",
+            "message": "ALERTE: Billet déjà utilisé !",
+            "details": f"Scanné le {first_scan_time}",
             "scanned_by": first_scanner,
-            "client_name": ticket.get("passenger_name") or ticket.get("user_name", "Client"),
+            "client_name": holder_of(ticket) or ticket.get("user_name", "Client"),
             "ticket_type": ticket.get("ticket_type", "Standard"),
             "vibration": "warning"
         }
     
     if ticket.get("status") != "valid":
         message = (
-            "Billet non paye" if ticket.get("status") == "pending"
-            else "Billet annule" if ticket.get("status") == "cancelled"
+            "Billet non payé" if ticket.get("status") == "pending"
+            else "Billet annulé" if ticket.get("status") == "cancelled"
             else "Billet invalide"
         )
         scan_log.update({
             "ticket_id": ticket["id"],
             "event_title": ticket.get("event_title", ""),
-            "client_name": ticket.get("passenger_name") or ticket.get("user_name", ""),
+            "client_name": holder_of(ticket) or ticket.get("user_name", ""),
             "ticket_type": ticket.get("ticket_type", ""),
             "status": "invalid",
             "message": message,
@@ -409,12 +519,14 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
         return {
             "status": "invalid",
             "message": message,
-            "details": "Ce billet n'est pas valide pour l'entree",
+            "details": "Ce billet n'est pas valide pour l'entrée",
             "vibration": "error"
         }
 
-    await db.tickets.update_one(
-        {"id": ticket["id"]},
+    # Conditional on "valid": two agents scanning the same ticket at the same
+    # moment must not both let someone in.
+    claimed = await collection.update_one(
+        {"id": ticket["id"], "status": "valid"},
         {"$set": {
             "status": "used",
             "scanned_at": datetime.now(timezone.utc).isoformat(),
@@ -422,8 +534,24 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
             "scanned_by_name": staff["full_name"]
         }}
     )
+    if claimed.matched_count != 1:
+        scan_log.update({
+            "ticket_id": ticket["id"],
+            "event_title": ticket.get("event_title", ""),
+            "client_name": holder_of(ticket),
+            "ticket_type": ticket.get("ticket_type", ""),
+            "status": "already_scanned",
+            "message": "Déjà scanné à l'instant par un autre agent",
+        })
+        await db.scan_logs.insert_one(scan_log)
+        return {
+            "status": "already_scanned",
+            "message": "ALERTE: Billet déjà utilisé !",
+            "details": "Scanné à l'instant par un autre agent",
+            "vibration": "warning",
+        }
 
-    client_name = ticket.get("passenger_name")
+    client_name = holder_of(ticket)
     if not client_name:
         user = await db.users.find_one({"id": ticket.get("user_id")}, {"full_name": 1})
         client_name = user.get("full_name", "Client") if user else "Client"
@@ -434,7 +562,7 @@ async def staff_scan_ticket(data: ScanRequest, staff: dict = Depends(get_current
         "client_name": client_name,
         "ticket_type": ticket.get("ticket_type", "Standard"),
         "status": "valid",
-        "message": "Billet valide avec succes"
+        "message": "Billet validé avec succès"
     })
     await db.scan_logs.insert_one(scan_log)
     
@@ -464,14 +592,14 @@ async def get_organizer_staff(organizer: dict = Depends(get_organizer_user)):
 @router.post("/organizer/staff")
 async def create_staff_account(data: StaffCreate, organizer: dict = Depends(get_organizer_user)):
     """Create a new staff account for organizer"""
-    existing = await db.staff_accounts.find_one({"username": data.username})
-    if existing:
-        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est deja pris")
+    username = data.username.strip()
+    if await staff_username_taken(username):
+        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est déjà pris")
     
     for event_id in data.assigned_events:
         event = await db.events.find_one({"id": event_id, "organizer_id": organizer["id"]})
         if not event:
-            raise HTTPException(status_code=400, detail=f"Evenement {event_id} non trouve ou non autorise")
+            raise HTTPException(status_code=400, detail=f"Événement {event_id} non trouvé ou non autorisé")
     
     password = generate_staff_password()
     
@@ -479,7 +607,7 @@ async def create_staff_account(data: StaffCreate, organizer: dict = Depends(get_
     staff_doc = {
         "id": staff_id,
         "organizer_id": organizer["id"],
-        "username": data.username,
+        "username": username,
         "password_hash": hash_password(password),
         "full_name": data.full_name,
         "assigned_events": data.assigned_events,
@@ -491,12 +619,12 @@ async def create_staff_account(data: StaffCreate, organizer: dict = Depends(get_
     
     return {
         "id": staff_id,
-        "username": data.username,
+        "username": username,
         "password": password,
         "full_name": data.full_name,
         "assigned_events": data.assigned_events,
         "active": True,
-        "message": "Compte cree! Notez bien le mot de passe, il ne sera plus affiche."
+        "message": "Compte créé ! Notez bien le mot de passe, il ne sera plus affiché."
     }
 
 
@@ -505,7 +633,7 @@ async def update_staff_account(staff_id: str, data: StaffUpdate, organizer: dict
     """Update staff account (assign events, activate/deactivate)"""
     staff = await db.staff_accounts.find_one({"id": staff_id, "organizer_id": organizer["id"]})
     if not staff:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
     
     update_data = {}
     
@@ -516,7 +644,7 @@ async def update_staff_account(staff_id: str, data: StaffUpdate, organizer: dict
         for event_id in data.assigned_events:
             event = await db.events.find_one({"id": event_id, "organizer_id": organizer["id"]})
             if not event:
-                raise HTTPException(status_code=400, detail=f"Evenement {event_id} non autorise")
+                raise HTTPException(status_code=400, detail=f"Événement {event_id} non autorisé")
         update_data["assigned_events"] = data.assigned_events
     
     if data.active is not None:
@@ -534,8 +662,8 @@ async def delete_staff_account(staff_id: str, organizer: dict = Depends(get_orga
     """Delete a staff account"""
     result = await db.staff_accounts.delete_one({"id": staff_id, "organizer_id": organizer["id"]})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
-    return {"message": "Compte staff supprime"}
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
+    return {"message": "Compte staff supprimé"}
 
 
 @router.post("/organizer/staff/{staff_id}/reset-password")
@@ -543,7 +671,7 @@ async def reset_staff_password(staff_id: str, organizer: dict = Depends(get_orga
     """Reset staff password - generates new password"""
     staff = await db.staff_accounts.find_one({"id": staff_id, "organizer_id": organizer["id"]})
     if not staff:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
     
     new_password = generate_staff_password()
     await db.staff_accounts.update_one(
@@ -552,7 +680,7 @@ async def reset_staff_password(staff_id: str, organizer: dict = Depends(get_orga
     )
     
     return {
-        "message": "Mot de passe reinitialise",
+        "message": "Mot de passe réinitialisé",
         "new_password": new_password,
         "username": staff["username"]
     }

@@ -1,510 +1,180 @@
-﻿import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  Chrome,
-  Eye,
-  EyeOff,
-  Lock,
-  Mail,
-  Phone,
-  Shield,
-  Ticket,
-  User,
-} from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { useAuth } from '../context/AuthContext';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { LogoMark } from '../components/brand/Logo';
 import Seo from '../components/Seo';
-import { toast } from 'sonner';
+import Field from '../components/booking/Field';
+import Backdrop from '../components/Backdrop';
+import { useAuth } from '../context/AuthContext';
+import { API_BASE } from '../lib/api';
+import { apiError } from '../lib/apiError';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const NEXT_KEY = 'dbillet_next';
 
-const TRUST_POINTS = [
-  {
-    icon: Ticket,
-    title: 'Billets centralisés',
-    text: 'Retrouvez vos réservations événements, train et ferry dans un seul espace officiel.',
-  },
-  {
-    icon: Shield,
-    title: 'Accès sécurisé',
-    text: 'Connectez-vous avec Google ou email dans un parcours clair, rassurant et rapide.',
-  },
-  {
-    icon: CheckCircle2,
-    title: 'Assistance disponible',
-    text: 'Une aide de contact reste accessible pour accompagner les utilisateurs en cas de besoin.',
-  },
-];
+/** Same-site paths only, or a crafted link could send people elsewhere. */
+const safeNext = (value) => (value && /^\/(?![/\\])/.test(value) ? value : null);
+
+const homeOf = (role) =>
+  ({ admin: '/admin', organizer: '/organizer', ferry_organizer: '/transport-organizer', train_organizer: '/transport-organizer' })[role] || '/my-tickets';
+
+const GoogleLogo = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+    <path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h5.9a5 5 0 0 1-2.2 3.3v2.8h3.6c2-2 3.2-4.8 3.2-8.1z" /><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z" /><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10z" /><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.6l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z" />
+  </svg>
+);
 
 const AuthPage = () => {
-  const [authMethod, setAuthMethod] = useState('email');
-  const [isLogin, setIsLogin] = useState(true);
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [googleEnabled, setGoogleEnabled] = useState(false);
-  const [googleStatusReady, setGoogleStatusReady] = useState(false);
-
-  const { login, register, completeOAuthLogin, user } = useAuth();
+  const { login, register, completeOAuthLogin, createGuestSession, user } = useAuth();
   const navigate = useNavigate();
-  const hasProcessed = useRef(false);
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  const [mode, setMode] = useState('login'); // login | register | guest
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', phone: '' });
+  const [errors, setErrors] = useState({});
+  const [failure, setFailure] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [google, setGoogle] = useState(false);
+  const processed = useRef(false);
 
-  const redirectByRole = useCallback(
-    (userData) => {
-      if (userData.role === 'admin') {
-        navigate('/admin');
-      } else if (['ferry_organizer', 'train_organizer'].includes(userData.role)) {
-        navigate('/transport-organizer');
-      } else if (userData.role === 'organizer') {
-        navigate('/organizer');
-      } else {
-        navigate('/');
-      }
-    },
-    [navigate]
-  );
-
-  const handleGoogleCallback = useCallback(
-    async (accessToken) => {
-      setLoading(true);
+  const leave = useCallback(
+    (account) => {
+      let target = next;
       try {
-        const userData = await completeOAuthLogin(accessToken);
-        toast.success('Connexion Google réussie !');
-        window.history.replaceState(null, '', window.location.pathname);
-        redirectByRole(userData);
-      } catch (error) {
-        console.error('Google login error:', error);
-        toast.error('Erreur de connexion Google');
-        window.history.replaceState(null, '', window.location.pathname);
-      } finally {
-        setLoading(false);
+        target = target || safeNext(sessionStorage.getItem(NEXT_KEY));
+        sessionStorage.removeItem(NEXT_KEY);
+      } catch {
+        /* storage blocked */
       }
+      navigate(target || homeOf(account.role), { replace: true });
     },
-    [completeOAuthLogin, redirectByRole]
+    [navigate, next]
   );
 
   useEffect(() => {
-    if (hasProcessed.current) return;
-
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const accessToken = hashParams.get('token');
-    const googleError = hashParams.get('google_error');
-
-    if (accessToken) {
-      hasProcessed.current = true;
-      handleGoogleCallback(accessToken);
+    if (processed.current) return;
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const accessToken = hash.get('token');
+    if (!accessToken && !hash.get('google_error')) return;
+    processed.current = true;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (!accessToken) {
+      setFailure('La connexion avec Google a échoué. Réessayez ou utilisez votre e-mail.');
       return;
     }
-
-    if (googleError) {
-      hasProcessed.current = true;
-      toast.error('Erreur de connexion Google');
-      window.history.replaceState(null, '', window.location.pathname);
-    }
-  }, [handleGoogleCallback]);
+    setBusy(true);
+    completeOAuthLogin(accessToken)
+      .then(leave)
+      .catch(() => {
+        setFailure('La connexion avec Google a échoué. Réessayez ou utilisez votre e-mail.');
+        setBusy(false);
+      });
+  }, [completeOAuthLogin, leave]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadGoogleStatus = async () => {
-      try {
-        const response = await axios.get(`${API}/auth/google/status`);
-        if (isMounted) {
-          setGoogleEnabled(Boolean(response.data?.enabled));
-        }
-      } catch (error) {
-        console.error('Google auth status error:', error);
-        if (isMounted) {
-          setGoogleEnabled(false);
-        }
-      } finally {
-        if (isMounted) {
-          setGoogleStatusReady(true);
-        }
-      }
-    };
-
-    loadGoogleStatus();
-
+    let active = true;
+    axios.get(`${API_BASE}/auth/google/status`).then(({ data }) => active && setGoogle(Boolean(data?.enabled))).catch(() => undefined);
     return () => {
-      isMounted = false;
+      active = false;
     };
   }, []);
 
+  // Already signed in. A guest may still come here to open a real account.
   useEffect(() => {
-    if (user) {
-      redirectByRole(user);
-    }
-  }, [redirectByRole, user]);
+    if (user && user.role !== 'guest' && !processed.current) leave(user);
+  }, [user, leave]);
 
-  const handleGoogleLogin = () => {
-    if (!googleEnabled) {
-      toast.error('Connexion Google indisponible sur cet environnement');
-      return;
-    }
-
-    const redirectUrl = `${window.location.origin}/auth`;
-    window.location.href = `${API}/auth/google/login?redirect_to=${encodeURIComponent(redirectUrl)}`;
-  };
-
-  const handleEmailSubmit = async (event) => {
-    event.preventDefault();
-
-    if (!email || !password) {
-      toast.error('Veuillez remplir tous les champs');
-      return;
-    }
-
-    if (!isLogin && !fullName) {
-      toast.error('Veuillez entrer votre nom complet');
-      return;
-    }
-
-    setLoading(true);
+  const googleLogin = () => {
     try {
-      const userData = isLogin
-        ? await login(email, password)
-        : await register(email, password, fullName);
+      if (next) sessionStorage.setItem(NEXT_KEY, next);
+    } catch {
+      /* storage blocked: lands on the default page instead */
+    }
+    window.location.assign(`${API_BASE}/auth/google/login?redirect_to=${encodeURIComponent(`${window.location.origin}/auth`)}`);
+  };
 
-      toast.success(isLogin ? 'Connexion réussie !' : 'Compte créé avec succès !');
-      redirectByRole(userData);
+  const set = (key) => (event) => {
+    setForm((current) => ({ ...current, [key]: event.target.value }));
+    setErrors((current) => ({ ...current, [key]: undefined }));
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const found = {};
+    if (mode !== 'login' && form.fullName.trim().length < 3) found.fullName = 'Indiquez votre nom complet.';
+    if (mode === 'guest') {
+      if (form.phone.replace(/\D/g, '').length < 8) found.phone = 'Indiquez un numéro à 8 chiffres au moins.';
+    } else {
+      if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) found.email = 'Indiquez une adresse e-mail valide.';
+      if (!form.password) found.password = 'Indiquez votre mot de passe.';
+      else if (mode === 'register' && form.password.length < 6) found.password = 'Choisissez au moins 6 caractères.';
+    }
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    setBusy(true);
+    setFailure('');
+    processed.current = true; // this handler decides where to go
+    try {
+      if (mode === 'guest') {
+        await createGuestSession(form.phone.trim(), form.fullName.trim());
+        leave({ role: 'guest' });
+      } else {
+        leave(mode === 'login' ? await login(form.email.trim(), form.password) : await register(form.email.trim(), form.password, form.fullName.trim()));
+      }
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Erreur d'authentification");
-    } finally {
-      setLoading(false);
+      setFailure(apiError(error, 'La connexion a échoué. Réessayez.'));
+      setBusy(false);
     }
   };
 
-  if (loading && window.location.hash?.includes('token=')) {
-    return (
-      <div className="min-h-screen bg-[#050505] flex items-center justify-center">
-        <div className="text-center">
-          <img
-            src="/images/dbillet-mark.svg"
-            alt="D-Billet"
-            className="mx-auto mb-4 h-20 w-20 object-contain"
-          />
-          <div className="animate-pulse text-gray-400">Connexion en cours...</div>
-        </div>
-      </div>
-    );
-  }
+  const TABS = [['login', 'Connexion'], ['register', 'Créer un compte'], ...(next ? [['guest', 'Sans compte']] : [])];
 
   return (
-    <div className="min-h-screen bg-[#050505]">
-      <Seo
-        title="Connexion et inscription"
-        description="Connectez-vous à D-Billet avec Google ou email. La connexion par téléphone sera bientôt disponible."
-        path="/auth"
-        robots="noindex, nofollow, noarchive"
-      />
+    <div className="relative">
+      <Backdrop photo="event" priority />
+      <div className="container-page relative flex justify-center py-10 md:py-16">
+        <Seo title="Connexion et inscription" description="Accédez à vos billets et à vos réservations D-BILLET." path="/auth" robots="noindex, nofollow, noarchive" />
+        <div className="w-full max-w-md">
+          <LogoMark className="mx-auto h-12 w-12 text-primary" />
+          <h1 className="title-2 mt-4 text-center">{next ? 'Encore une étape avant de réserver' : 'Votre espace D-BILLET'}</h1>
+          <div className="surface mt-7 p-5 sm:p-7">
+            <div role="group" aria-label="Mode d'accès" className={`grid gap-1 rounded-xl bg-muted p-1 ${next ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {TABS.map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); setErrors({}); setFailure(''); }} data-testid={`auth-tab-${id}`} className={`min-h-[44px] rounded-lg px-1.5 text-sm font-bold leading-tight ${mode === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>{label}</button>
+              ))}
+            </div>
 
-      <div className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(212,175,55,0.18),transparent_28%),radial-gradient(circle_at_bottom_right,rgba(255,255,255,0.08),transparent_24%)]" />
+            {google && mode !== 'guest' && (
+              <>
+                <button type="button" onClick={googleLogin} disabled={busy} className="btn btn-secondary mt-5 w-full" data-testid="google-login-btn"><GoogleLogo /> Continuer avec Google</button>
+                <p className="mt-4 flex items-center gap-3 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">ou avec votre e-mail</p>
+              </>
+            )}
 
-        <div className="relative mx-auto max-w-6xl px-4 py-6 sm:py-8 lg:py-14">
-          <button
-            onClick={() => navigate('/')}
-            className="mb-8 hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-gray-300 transition-colors hover:border-gold/30 hover:text-white lg:inline-flex"
-          >
-            <ArrowLeft size={18} />
-            Retour à l'accueil
-          </button>
-
-          <div className="grid gap-8 lg:grid-cols-[0.95fr_1.05fr]">
-            <section className="hidden rounded-[32px] border border-white/10 bg-[#0B0B10] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.32)] md:p-8 lg:block">
-              <div className="flex items-center gap-4">
-                <img
-                  src="/images/dbillet-mark.svg"
-                  alt="D-Billet"
-                  className="h-14 w-14 object-contain"
-                />
-                <div>
-                  <p className="text-xs uppercase tracking-[0.24em] text-gold">
-                    ACCÈS COMPTE
-                  </p>
-                  <h1 className="mt-2 font-unbounded text-3xl leading-tight text-white">
-                    Accédez à votre espace D-BILLET
-                  </h1>
-                </div>
-              </div>
-
-              <p className="mt-6 text-base leading-7 text-gray-300">
-                Retrouvez vos billets, vos réservations et vos espaces de gestion
-                depuis une interface officielle, pensée pour une connexion simple et en toute confiance.
-              </p>
-
-              <div className="mt-8 space-y-4">
-                {TRUST_POINTS.map((item) => (
-                  <div
-                    key={item.title}
-                    className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
-                  >
-                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-gold/15">
-                      <item.icon className="text-gold" size={20} />
-                    </div>
-                    <h2 className="font-medium text-white">{item.title}</h2>
-                    <p className="mt-2 text-sm leading-6 text-gray-400">{item.text}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-8 rounded-2xl border border-gold/15 bg-gold/10 p-4">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 text-gold" size={18} />
-                  <div>
-                    <p className="font-medium text-white">
-                      Connexion ou inscription par téléphone bientôt disponible
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-gray-300">
-                      Pour le moment, utilisez Google ou votre adresse email. L'accès par téléphone
-                      n'est pas encore disponible sur la plateforme.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-gray-400">
-                <p className="text-white">Besoin d'aide ?</p>
-                <p className="mt-2">+253 77 69 48 12</p>
-                <p>contact@d-billet.com</p>
-              </div>
-            </section>
-
-            <section className="mx-auto w-full max-w-xl rounded-[28px] border border-white/10 bg-black/45 p-5 shadow-[0_24px_80px_rgba(0,0,0,0.36)] backdrop-blur-xl sm:p-6 md:max-w-2xl md:rounded-[32px] md:p-8 lg:mx-0 lg:max-w-none">
-              <div className="mb-6 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.24em] text-gold">
-                    Authentification
-                  </p>
-                  <h2 className="mt-2 font-unbounded text-2xl text-white">
-                    Choisissez votre accès
-                  </h2>
-                </div>
-                <img
-                  src="/images/dbillet-logo.png"
-                  alt="D-Billet"
-                  className="hidden h-12 object-contain md:block"
-                />
-              </div>
-
-              <Button
-                onClick={handleGoogleLogin}
-                disabled={loading || !googleStatusReady || !googleEnabled}
-                variant="outline"
-                className="mb-6 h-14 w-full rounded-2xl border-0 bg-white text-black hover:bg-gray-100"
-                data-testid="google-login-btn"
-              >
-                <Chrome className="mr-2" size={18} />
-                {!googleStatusReady
-                  ? 'Vérification Google...'
-                  : googleEnabled
-                    ? 'Continuer avec Google'
-                    : 'Google indisponible'}
-              </Button>
-
-              {!googleEnabled && googleStatusReady && (
-                <p className="mb-6 text-sm text-amber-300/90">
-                  La connexion Google n&apos;est pas activée sur cet environnement pour le moment.
-                </p>
-              )}
-
-              <div className="relative mb-6">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-white/10" />
-                </div>
-                <div className="relative flex justify-center">
-                  <span className="bg-[#050505] px-4 text-sm text-gray-500">ou</span>
-                </div>
-              </div>
-
-              <div className="mb-6 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAuthMethod('email')}
-                  className={`rounded-2xl px-4 py-3 text-sm font-medium transition-all ${
-                    authMethod === 'email'
-                      ? 'bg-gold text-black'
-                      : 'bg-white/[0.04] text-gray-300 hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Mail size={16} />
-                    Email
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAuthMethod('phone')}
-                  className={`rounded-2xl border px-4 py-3 text-sm font-medium transition-all ${
-                    authMethod === 'phone'
-                      ? 'border-gold/30 bg-gold/10 text-white'
-                      : 'border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Phone size={16} />
-                    Téléphone
-                  </span>
-                </button>
-              </div>
-
-              {authMethod === 'phone' ? (
-                <div className="rounded-[28px] border border-white/10 bg-white/[0.03] p-6">
-                  <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold/20 bg-gold/10 px-3 py-1 text-xs uppercase tracking-[0.2em] text-gold">
-                    <AlertCircle size={14} />
-                    Bientôt disponible
-                  </div>
-                  <h3 className="font-unbounded text-xl text-white">
-                    L'accès par téléphone n'est pas encore actif
-                  </h3>
-                  <p className="mt-4 text-sm leading-6 text-gray-400">
-                    La connexion et l'inscription par numéro de téléphone seront proposées
-                    prochainement. Pour l'instant, veuillez utiliser
-                    {googleEnabled ? ' Google ou votre adresse email.' : ' votre adresse email.'}
-                  </p>
-                  <div className="mt-6 space-y-3">
-                    <Button
-                      type="button"
-                      onClick={handleGoogleLogin}
-                      disabled={!googleEnabled}
-                      className="h-12 w-full rounded-2xl bg-gold text-black hover:bg-gold-light"
-                    >
-                      {googleEnabled ? 'Continuer avec Google' : 'Google indisponible'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setAuthMethod('email')}
-                      className="h-12 w-full rounded-2xl border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06]"
-                    >
-                      Utiliser mon email
-                    </Button>
-                  </div>
-                </div>
+            <form onSubmit={submit} noValidate className="mt-5 space-y-4">
+              {mode === 'guest' && <p className="text-[15px] leading-6 text-muted-foreground">Vos billets seront accessibles depuis ce téléphone uniquement. Avec un compte, vous les retrouvez partout.</p>}
+              {mode !== 'login' && <Field label="Nom complet" autoComplete="name" value={form.fullName} onChange={set('fullName')} error={errors.fullName} data-testid="register-fullname" />}
+              {mode === 'guest' ? (
+                <Field label="Téléphone" type="tel" inputMode="tel" autoComplete="tel" placeholder="77 XX XX XX" value={form.phone} onChange={set('phone')} error={errors.phone} data-testid="guest-phone" />
               ) : (
-                <form onSubmit={handleEmailSubmit} className="space-y-5">
-                  {!isLogin && (
-                    <div>
-                      <Label className="mb-2 block text-gray-300">Nom complet</Label>
-                      <div className="relative">
-                        <User
-                          className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
-                          size={18}
-                        />
-                        <Input
-                          type="text"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder="Mohamed Ali"
-                          className="h-12 rounded-2xl border-white/10 bg-white/[0.04] pl-11 text-white"
-                          data-testid="register-fullname"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <Label className="mb-2 block text-gray-300">Email</Label>
-                    <div className="relative">
-                      <Mail
-                        className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
-                        size={18}
-                      />
-                      <Input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="votre@email.com"
-                        className="h-12 rounded-2xl border-white/10 bg-white/[0.04] pl-11 text-white"
-                        data-testid="auth-email"
-                      />
-                    </div>
+                <>
+                  <Field label="E-mail" type="email" inputMode="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} data-testid="auth-email" />
+                  <div className="relative">
+                    <Field label="Mot de passe" type={visible ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={form.password} onChange={set('password')} error={errors.password} hint={mode === 'register' ? '6 caractères au moins.' : undefined} data-testid="auth-password" />
+                    <button type="button" onClick={() => setVisible((value) => !value)} aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} className="absolute right-1 top-[28px] flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground">{visible ? <EyeOff size={19} /> : <Eye size={19} />}</button>
                   </div>
-
-                  <div>
-                    <Label className="mb-2 block text-gray-300">Mot de passe</Label>
-                    <div className="relative">
-                      <Lock
-                        className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
-                        size={18}
-                      />
-                      <Input
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="********"
-                        className="h-12 rounded-2xl border-white/10 bg-white/[0.04] pl-11 pr-11 text-white"
-                        data-testid="auth-password"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 transition-colors hover:text-white"
-                      >
-                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="submit"
-                    disabled={loading}
-                    className="h-12 w-full rounded-2xl bg-gold text-black hover:bg-gold-light"
-                    data-testid="auth-submit"
-                  >
-                    {loading ? (
-                      <span className="flex items-center gap-2">
-                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-black border-t-transparent" />
-                        {isLogin ? 'Connexion...' : 'Création...'}
-                      </span>
-                    ) : isLogin ? (
-                      'Se connecter'
-                    ) : (
-                      'Créer un compte'
-                    )}
-                  </Button>
-
-                  <div className="text-center">
-                    <button
-                      type="button"
-                      onClick={() => setIsLogin(!isLogin)}
-                      className="text-sm text-gray-400 transition-colors hover:text-white"
-                    >
-                      {isLogin ? (
-                        <>
-                          Pas de compte ?{' '}
-                          <span className="text-gold">Créer un compte</span>
-                        </>
-                      ) : (
-                        <>
-                          Déjà un compte ?{' '}
-                          <span className="text-gold">Se connecter</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
+                </>
               )}
-
-              <p className="mt-6 text-center text-xs text-gray-500">
-                En continuant, vous acceptez nos{' '}
-                <Link to="/terms" className="text-gold hover:underline">
-                  Conditions d'utilisation
-                </Link>
-                .
-              </p>
-            </section>
+              {failure && <p className="notice notice-danger" role="alert" data-testid="auth-error">{failure}</p>}
+              <button type="submit" disabled={busy} className="btn btn-primary w-full" data-testid="auth-submit">
+                {busy && <Loader2 size={18} aria-hidden="true" className="animate-spin" />}
+                {mode === 'login' ? 'Se connecter' : mode === 'register' ? 'Créer mon compte' : 'Continuer sans compte'}
+              </button>
+            </form>
           </div>
+          <p className="mt-5 text-center text-sm leading-6 text-muted-foreground">En continuant, vous acceptez les <Link to="/terms" className="link">conditions d'utilisation</Link>. Mot de passe oublié ? <Link to="/aide#contact" className="link">Contactez l'assistance</Link>.</p>
         </div>
       </div>
     </div>
@@ -512,4 +182,3 @@ const AuthPage = () => {
 };
 
 export default AuthPage;
-

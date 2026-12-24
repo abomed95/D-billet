@@ -22,6 +22,7 @@ from routes import (
     seo_router,
     setup_router,
     payments_router,
+    partners_router,
 )
 from routes.transport_organizer import router as transport_organizer_router
 from config import (
@@ -153,7 +154,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=(self)")
     # Nginx sets the CSP on the Droplet; when this container also serves the
     # frontend (Cloud Run) there is no Nginx, so the app sets it itself.
     if SERVE_FRONTEND and CONTENT_SECURITY_POLICY:
@@ -227,6 +228,7 @@ app.include_router(transport_organizer_router, prefix="/api")
 app.include_router(seo_router, prefix="/api")
 app.include_router(setup_router, prefix="/api")
 app.include_router(payments_router, prefix="/api")
+app.include_router(partners_router, prefix="/api")
 
 
 # Background bootstrap task, kept referenced so it is not garbage-collected

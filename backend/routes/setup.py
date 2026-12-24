@@ -16,10 +16,10 @@ async def seed_database():
     Disabled by default outside local/dev/test to avoid exposing a public bootstrap.
     """
     if not ALLOW_PUBLIC_SEED_ROUTE:
-        raise HTTPException(status_code=403, detail="Seed public desactive sur cet environnement")
+        raise HTTPException(status_code=403, detail="Seed public désactivé sur cet environnement")
 
     result = await seed_demo_data()
     return {
-        "message": "Donnees de demo initialisees",
+        "message": "Données de démo initialisées",
         **result,
     }

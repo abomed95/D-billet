@@ -105,3 +105,35 @@ def test_simultaneous_reserve_and_release_keep_the_counter_exact():
         )
         assert await _sold(db) == 20
     asyncio.run(_with_mongo(body))
+
+
+def test_simultaneous_departure_bookings_never_oversell():
+    async def body(db, inventory):
+        # Three tickets predate the counter: every booker races to create it.
+        day, key = "2030-01-01", inventory.departure_key("train", "2030-01-01")
+        await db.tickets.insert_many([
+            {"id": f"old{i}", "type": "train", "event_date": day, "status": "valid"} for i in range(3)
+        ])
+        results = await asyncio.gather(*(
+            inventory.reserve_departure(key, "train", day, seats=1, max_seats=25) for _ in range(100)
+        ))
+        assert sum(results) == 22
+        assert await db.departures.count_documents({}) == 1
+        assert (await db.departures.find_one({"_id": key}))["seats"] == 25
+    asyncio.run(_with_mongo(body))
+
+
+def test_ferry_seats_and_vehicles_are_taken_together_or_not_at_all():
+    async def body(db, inventory):
+        day, key = "2030-01-01", inventory.departure_key("ferry", "2030-01-01", "Obock", "aller")
+        results = await asyncio.gather(*(
+            inventory.reserve_departure(key, "ferry", day, seats=2, vehicles=1, max_seats=100, max_vehicles=5)
+            for _ in range(40)
+        ))
+        counter = await db.departures.find_one({"_id": key})
+        assert sum(results) == 5
+        assert (counter["seats"], counter["vehicles"]) == (10, 5)
+        await asyncio.gather(*(inventory.release_departure(key, seats=2, vehicles=1) for _ in range(5)))
+        counter = await db.departures.find_one({"_id": key})
+        assert (counter["seats"], counter["vehicles"]) == (0, 0)
+    asyncio.run(_with_mongo(body))
