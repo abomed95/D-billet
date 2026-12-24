@@ -15,6 +15,7 @@ from models import (
     ScanRequest
 )
 from services import (
+    boarding_place,
     departure_key,
     find_pass,
     find_staff,
@@ -151,7 +152,7 @@ async def _upcoming_departures(staff: dict) -> list:
             "title": _trip_title(ticket),
             "date": ticket["event_date"],
             "time": ticket.get("event_time") or "",
-            "venue": ticket.get("event_venue") or "",
+            "venue": boarding_place(ticket),
             "total_tickets": 0,
             "scanned_tickets": 0,
         })

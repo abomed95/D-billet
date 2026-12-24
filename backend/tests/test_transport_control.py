@@ -28,7 +28,7 @@ from models import (  # noqa: E402
     BatchScanRequest, OfflineScan, ScanRequest, StaffCreate, StaffLogin, TransportStaffCreate,
 )
 from routes import admin, staff as staff_routes, tickets as ticket_routes, transport_organizer  # noqa: E402
-from services import build_qr_payload, hash_password  # noqa: E402
+from services import build_qr_payload, find_pass, hash_password  # noqa: E402
 
 DAY = (datetime.now(staff_routes.DJIBOUTI_TZ).date() + timedelta(days=1)).isoformat()
 OUT, BACK = f"ferry:{DAY}:obock:aller", f"ferry:{DAY}:obock:retour"
@@ -267,6 +267,25 @@ def test_admin_can_validate_a_vehicle(car):
     result = run(ticket_routes.scanner_validate_ticket("FERRY-VEH-car"))
     assert result["valid"] and result["ticket"]["passenger_name"] == "123D45 - Ali"
     assert run(ticket_routes.scanner_validate_ticket("FERRY-VEH-car"))["status"] == "already_used"
+
+
+@pytest.mark.parametrize("way,place", [("aller", "Port de Djibouti"), ("retour", "Obock")])
+def test_the_ticket_names_the_side_it_leaves_from(car, monkeypatch, way, place):
+    from services import pdf
+    printed = {}
+    draw = pdf._field
+    monkeypatch.setattr(pdf, "_field", lambda p, label, value, *box: (
+        printed.update({label: value}), draw(p, label, value, *box)))
+    run(car.tickets.update_many({"type": "ferry"}, {"$set": {"event_venue": "Port de Djibouti"}}))
+    run(car.ferry_vehicles.update_one({"id": "car"}, {"$set": {"trip_type": way}}))
+
+    for ticket_id in ("out" if way == "aller" else "back", "car"):
+        ticket, _ = run(find_pass(ticket_id))
+        printed.clear()
+        assert pdf.generate_ticket_pdf(ticket).getvalue().startswith(b"%PDF")
+        assert printed["Embarquement"] == place
+    venues = {d["id"]: d["venue"] for d in run(staff_routes.get_staff_events(agent("ferry")))}
+    assert venues[OUT if way == "aller" else BACK] == place
 
 
 # ---------- every way to mark a ticket used needs an account ----------

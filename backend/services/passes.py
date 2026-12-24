@@ -46,3 +46,11 @@ def holder_of(ticket: dict) -> str:
     if ticket.get("plate_number"):
         return " - ".join([ticket["plate_number"], *(ticket.get("passenger_names") or [])])
     return ticket.get("passenger_name") or ""
+
+
+def boarding_place(ticket: dict) -> str:
+    """Where to show up. Ferry tickets all store the port of Djibouti, but the
+    way back leaves from the other side."""
+    if ticket.get("type") == "ferry" and ticket.get("trip_type") == "retour":
+        return ticket.get("destination") or ""
+    return ticket.get("event_venue") or ""

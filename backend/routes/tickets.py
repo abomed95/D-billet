@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from config import APP_URL, db
 from services import (
-    find_pass, find_vehicles, generate_ticket_pdf, get_current_user, holder_of,
+    boarding_place, find_pass, find_vehicles, generate_ticket_pdf, get_current_user, holder_of,
     parse_qr_payload, ticket_public_key,
 )
 
@@ -65,7 +65,7 @@ async def get_ticket_view(ticket_id: str):
     
     hour = f" a {ticket['event_time']}" if ticket.get("event_time") else ""
     share_url = f"{APP_URL}/ticket/{ticket_id}"
-    whatsapp_text = f"Mon billet D-Billet - {ticket['event_title']} - {ticket['event_date']}{hour} - {ticket['event_venue']} - {share_url}"
+    whatsapp_text = f"Mon billet D-Billet - {ticket['event_title']} - {ticket['event_date']}{hour} - {boarding_place(ticket)} - {share_url}"
     encoded_text = quote(whatsapp_text)
     whatsapp_url = f"https://wa.me/?text={encoded_text}"
     

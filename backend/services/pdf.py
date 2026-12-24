@@ -11,6 +11,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from .passes import boarding_place
+
 NAVY = HexColor("#101B35")
 GOLD = HexColor("#D6B56D")
 WHITE = HexColor("#FFFFFF")
@@ -122,7 +124,7 @@ def generate_ticket_pdf(ticket: dict) -> BytesIO:
     _field(p, "Date", format_date(ticket["event_date"]), MARGIN, y, half - 3 * mm)
     _field(p, "Heure", ticket["event_time"], MARGIN + half, y, half)
     y -= 14 * mm
-    _field(p, "Lieu", ticket["event_venue"], MARGIN, y, inner)
+    _field(p, "Embarquement" if ticket.get("type") in ("train", "ferry") else "Lieu", boarding_place(ticket), MARGIN, y, inner)
     y -= 14 * mm
     holder = ticket.get("plate_number") or ticket.get("passenger_name") or ticket.get("holder_name")
     if holder:
