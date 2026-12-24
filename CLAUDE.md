@@ -304,7 +304,10 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
    PDF, meme controle en ligne et hors ligne. Un nouveau code qui cherche un
    billet par identifiant doit passer par `find_pass`, qui rend aussi la
    collection a mettre a jour. Les types et leurs prix se creent dans la console
-   ferry (Tarification) ; un type sans prix n'est pas vendu.
+   ferry (Tarification) ou dans l'admin (Train et ferry), par le meme panneau
+   `VehicleTypesPanel` ; un type sans prix n'est pas vendu. Tout calcul de
+   recettes doit ajouter les vehicules (`find_vehicles`) et ne compter que les
+   statuts `valid` et `used`.
 
 ---
 

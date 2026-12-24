@@ -322,6 +322,16 @@ async def _build_transport_performance(user: dict, transport_type: str):
 
 # ============== FERRY ORGANIZER DASHBOARD ==============
 
+# A seat held by an unpaid order, or given back, is not a sale: it brings no
+# revenue and bears no commission.
+SOLD = {"status": {"$in": ["valid", "used"]}}
+
+
+def _sold_total(bookings: list) -> int:
+    return sum(int(booking.get("price") or 0) for booking in bookings
+               if booking.get("status") in SOLD["status"]["$in"])
+
+
 @router.get("/ferry/dashboard")
 async def get_ferry_dashboard(user: dict = Depends(get_ferry_organizer)):
     """Get ferry organizer dashboard with stats and settings"""
@@ -333,28 +343,32 @@ async def get_ferry_dashboard(user: dict = Depends(get_ferry_organizer)):
 
     today_tickets = await db.tickets.count_documents({
         "type": "ferry",
+        **SOLD,
         "created_at": {"$gte": today.isoformat(), "$lt": tomorrow.isoformat()},
     })
     today_vehicles = await db.ferry_vehicles.count_documents({
+        **SOLD,
         "created_at": {"$gte": today.isoformat(), "$lt": tomorrow.isoformat()},
     })
 
     week_start = today - timedelta(days=today.weekday())
     week_tickets = await db.tickets.count_documents({
         "type": "ferry",
+        **SOLD,
         "created_at": {"$gte": week_start.isoformat()},
     })
     week_vehicles = await db.ferry_vehicles.count_documents({
+        **SOLD,
         "created_at": {"$gte": week_start.isoformat()},
     })
 
     passenger_price = ferry_settings.get("passenger_price", 1100)
     commission_rate = ferry_settings.get("commission_rate", 10)
 
-    all_tickets = await db.tickets.find({"type": "ferry"}, {"_id": 0, "price": 1}).to_list(10000)
+    all_tickets = await db.tickets.find({"type": "ferry", **SOLD}, {"_id": 0, "price": 1}).to_list(10000)
     total_passenger_revenue = sum(int(ticket.get("price", 0) or 0) for ticket in all_tickets)
 
-    all_vehicles = await db.ferry_vehicles.find({}, {"_id": 0, "price": 1}).to_list(10000)
+    all_vehicles = await db.ferry_vehicles.find(SOLD, {"_id": 0, "price": 1}).to_list(10000)
     total_vehicle_revenue = sum(int(vehicle.get("price", 0) or 0) for vehicle in all_vehicles)
     total_revenue = total_passenger_revenue + total_vehicle_revenue
 
@@ -526,7 +540,7 @@ async def get_ferry_bookings(
         "vehicles": vehicles,
         "total_passengers": len(tickets),
         "total_vehicles": len(vehicles),
-        "total_revenue": sum(int(ticket.get("price", 0) or 0) for ticket in tickets) + sum(int(vehicle.get("price", 0) or 0) for vehicle in vehicles),
+        "total_revenue": _sold_total(tickets + vehicles),
     }
 
 
@@ -594,17 +608,19 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
 
     today_tickets = await db.tickets.count_documents({
         "type": "train",
+        **SOLD,
         "created_at": {"$gte": today.isoformat(), "$lt": tomorrow.isoformat()},
     })
     week_start = today - timedelta(days=today.weekday())
     week_tickets = await db.tickets.count_documents({
         "type": "train",
+        **SOLD,
         "created_at": {"$gte": week_start.isoformat()},
     })
 
     ticket_price = train_settings.get("price", 500)
     commission_rate = train_settings.get("commission_rate", 10)
-    all_tickets = await db.tickets.find({"type": "train"}, {"_id": 0, "price": 1}).to_list(10000)
+    all_tickets = await db.tickets.find({"type": "train", **SOLD}, {"_id": 0, "price": 1}).to_list(10000)
 
     total_revenue = sum(int(ticket.get("price", 0) or 0) for ticket in all_tickets)
     commission = int(total_revenue * commission_rate / 100)
@@ -699,7 +715,7 @@ async def get_train_bookings(
     return {
         "bookings": tickets,
         "total": len(tickets),
-        "total_revenue": sum(int(ticket.get("price", 0) or 0) for ticket in tickets),
+        "total_revenue": _sold_total(tickets),
     }
 
 

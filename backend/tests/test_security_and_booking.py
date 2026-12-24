@@ -400,6 +400,26 @@ def test_admin_figures_include_ferry_vehicles(db):
     assert (listed["tickets_purchased"], listed["total_spent"]) == (6, 17600)
 
 
+def test_a_carrier_pays_no_commission_on_unpaid_bookings(db, monkeypatch):
+    from routes import transport_organizer as console
+    monkeypatch.setattr(console, "db", db)
+    now = transport.datetime.now(transport.timezone.utc).isoformat()
+    for kind in ("ferry", "train"):
+        for status in ("valid", "used", "pending", "cancelled"):
+            run(db.tickets.insert_one({
+                "id": kind + status, "type": kind, "price": 1000, "status": status, "created_at": now}))
+    for status in ("valid", "pending", "cancelled"):
+        run(db.ferry_vehicles.insert_one({"id": status, "price": 7000, "status": status, "created_at": now}))
+    boss = {"id": "f", "role": "admin"}
+    ferry = run(console.get_ferry_dashboard(boss))
+    assert (ferry["revenue"]["total"], ferry["revenue"]["commission"]) == (9000, 900)
+    assert ferry["stats"]["total"]["passengers"] == 2 and ferry["stats"]["today"]["vehicles"] == 1
+    train = run(console.get_train_dashboard(boss))
+    assert (train["revenue"]["total"], train["revenue"]["commission"]) == (2000, 200)
+    assert run(console.get_ferry_bookings(user=boss, date=None, destination=None, limit=100))["total_revenue"] == 9000
+    assert run(console.get_train_bookings(user=boss, date=None, limit=100))["total_revenue"] == 2000
+
+
 def test_admin_figures_only_count_confirmed_tickets_of_every_service(db):
     run(_sales(db))
     stats = run(admin.get_admin_stats({"id": "admin1", "role": "admin"}))
