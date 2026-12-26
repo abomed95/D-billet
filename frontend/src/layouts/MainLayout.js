@@ -169,7 +169,8 @@ const MainLayout = () => {
         <div key={pathname} className="animate-page"><Outlet /></div>
       </main>
 
-      <Footer />
+      {/* On phones the tab bar is enough: the footer only closes the home page. */}
+      <Footer className={pathname === '/' ? '' : 'hidden md:block'} />
       {/* Never over a purchase: the banner would cover the buttons. */}
       {['/', '/my-tickets', '/compte'].includes(pathname) && <PWAInstallPrompt />}
       <div className="h-16 lg:hidden" aria-hidden="true" />

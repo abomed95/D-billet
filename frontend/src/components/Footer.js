@@ -11,8 +11,8 @@ const COLUMNS = [
 ];
 const SOCIAL_ICONS = { Facebook, Instagram };
 
-const Footer = () => (
-  <footer className="bg-navy text-white">
+const Footer = ({ className = '' }) => (
+  <footer className={`bg-navy text-white ${className}`}>
     <div className="container-page grid gap-10 py-14 lg:grid-cols-[1.3fr_2.7fr]">
       <div>
         <Link to="/" aria-label="D-BILLET, accueil"><Logo /></Link>
