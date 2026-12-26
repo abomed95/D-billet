@@ -319,6 +319,11 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
    (`settings.train.sections`, `TrainSectionsPanel`) ; les anciens champs
    `train.price` et `train.departure_time` sont ignores. Tous les trajets d'un
    jour partagent le meme compteur de places.
+   **Vente fermee par defaut** (decision du 26/12/2026 : pas d'accord avec
+   l'exploitant EDR). Seul `train.sales_open`, pose par l'interrupteur de
+   l'admin, l'ouvre ; l'ancien `train.active` ne compte pas. Ne pas l'ouvrir
+   sans accord. Un depart, train ou ferry, ne se vend plus une fois parti
+   (`services/clock.py`, `has_left`).
 21. **Pied de page** : sur telephone, seulement sur l'accueil
    (`MainLayout`). Les liens legaux restent accessibles par `LegalLinks`, dans
    `/aide` et `/compte`.
