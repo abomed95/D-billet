@@ -310,12 +310,12 @@ const AdminTransport = () => {
                 </div>
                 <div>
                   <h3 className="text-foreground font-semibold text-lg">Service Train</h3>
-                  <p className="text-muted-foreground text-sm">Nagad, Holl-Holl, Ali Sabieh, Dire Dawa</p>
+                  <p className="text-muted-foreground text-sm">Nagad, Holl-Holl, Ali Sabieh, Dire Dawa. À ouvrir une fois l'accord signé avec l'exploitant.</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
                 <span className={`font-medium ${settings.train.active ? 'text-success' : 'text-destructive'}`}>
-                  {settings.train.active ? 'Actif' : 'Suspendu'}
+                  {settings.train.active ? 'En vente' : 'Pas en vente'}
                 </span>
                 <Switch
                   aria-label="Service train"

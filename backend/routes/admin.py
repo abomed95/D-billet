@@ -12,7 +12,7 @@ from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
 from routes.tickets import scanner_validate_ticket
 from routes.transport import MAX_FERRY_PASSENGERS, MAX_FERRY_VEHICLES, _get_default_ferry_schedule
-from services.train_schedule import train_sections
+from services.train_schedule import train_on_sale, train_sections
 from services import find_vehicles, get_admin_user, hash_password, generate_staff_password, staff_username_taken, with_title
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -584,7 +584,7 @@ async def get_transport_settings(admin: dict = Depends(get_admin_user)):
 
     # What the booking routes charge when nothing was ever saved.
     train = settings.setdefault("train", {})
-    train.setdefault("active", True)
+    train["active"] = train_on_sale(train)
     train["sections"] = train_sections(train)
     ferry = settings.setdefault("ferry", {})
     ferry.setdefault("passenger_price", FERRY_PASSENGER_PRICE)
@@ -603,7 +603,7 @@ async def update_train_settings(
     """Open or suspend train sales; hours and fares are set per stretch."""
     update_data = {}
     if active is not None:
-        update_data["train.active"] = active
+        update_data["train.sales_open"] = active
     
     if update_data:
         await db.settings.update_one(

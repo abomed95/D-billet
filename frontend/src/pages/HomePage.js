@@ -22,7 +22,7 @@ import { usePaymentConfig } from '../lib/usePaymentConfig';
 
 const SERVICES = [
   { to: '/events', art: 'event', title: 'Événements', text: 'Concerts, conférences et grands rendez-vous.', cta: 'Voir les événements' },
-  { to: '/train', art: 'train', title: 'Train', text: 'Nagad, Holl-Holl, Ali Sabieh, et aller vers Dire Dawa.', cta: 'Réserver un train' },
+  { to: '/train', art: 'train', title: 'Train', text: 'Nagad, Holl-Holl, Ali Sabieh, Dire Dawa.', cta: 'Voir le train' },
   { to: '/ferry', art: 'ferry', title: 'Ferry', text: 'Tadjoura et Obock, avec ou sans véhicule.', cta: 'Réserver une traversée' },
   { to: '/events?category=loisirs', art: 'leisure', title: 'Loisirs et expériences', text: 'Cinéma, football et sorties entre amis.', cta: 'Trouver une sortie' },
 ];
@@ -162,7 +162,7 @@ const HomePage = () => {
     <>
       <Seo
         title="Billetterie à Djibouti : événements, train et ferry"
-        description="Réservez vos billets d'événements, de train Djibouti - Ali Sabieh - Dire Dawa et de ferry vers Tadjoura et Obock. Paiement Waafi, billet QR code immédiat sur votre téléphone."
+        description="Réservez vos billets d'événements, et de ferry vers Tadjoura et Obock. Paiement Waafi, billet QR code immédiat sur votre téléphone."
         path="/"
         structuredData={structuredData}
       />
@@ -248,7 +248,7 @@ const HomePage = () => {
       <section className="section container-page" aria-labelledby="transport">
         <h2 id="transport" className="title-2">Voyager à Djibouti</h2>
         <div className="mt-8 grid gap-5 lg:grid-cols-2">
-          <TransportPanel service="train" art="train" title="Djibouti – Ali Sabieh – Dire Dawa" text="Le sens change chaque jour : choisissez la date, nous affichons le bon trajet." empty="Aucun départ annoncé dans les prochains jours." cta="Choisir ma date" />
+          <TransportPanel service="train" art="train" title="Djibouti – Ali Sabieh – Dire Dawa" text="La ligne qui relie la capitale au sud du pays et à l'Éthiopie." empty="Le train n'est pas disponible à la réservation pour le moment." cta="Voir le train" />
           <TransportPanel service="ferry" art="ferry" title="Tadjoura et Obock en ferry" text="Traversez le golfe avec votre famille et votre véhicule." empty="Aucune traversée annoncée dans les prochains jours." cta="Choisir ma traversée" />
         </div>
       </section>

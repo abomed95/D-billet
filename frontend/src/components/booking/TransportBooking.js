@@ -58,7 +58,7 @@ const TransportBooking = ({ service, children }) => {
   const sending = useRef(false);
 
   const [days, setDays] = useState([]);
-  const [calendar, setCalendar] = useState('loading'); // loading | ready | error
+  const [calendar, setCalendar] = useState('loading'); // loading | ready | error | closed
   const [loadingMore, setLoadingMore] = useState(false);
   const [destination, setDestination] = useState(params.get('destination') || '');
   const [date, setDate] = useState('');
@@ -85,7 +85,7 @@ const TransportBooking = ({ service, children }) => {
     async (start) => {
       const query = new URLSearchParams({ days: String(PAGE_DAYS), ...(start ? { start } : {}) });
       const { data } = await axios.get(`${API_BASE}/${service}/calendar?${query}`);
-      return data.days;
+      return data;
     },
     [service]
   );
@@ -93,9 +93,14 @@ const TransportBooking = ({ service, children }) => {
   const loadCalendar = useCallback(async () => {
     setCalendar('loading');
     try {
-      let list = await loadDays();
+      const first = await loadDays();
+      if (first.on_sale === false) {
+        setCalendar('closed');
+        return;
+      }
+      let list = first.days;
       if (wantedDate && !list.some((day) => day.date === wantedDate) && wantedDate > list[0].date) {
-        list = await loadDays(wantedDate);
+        list = (await loadDays(wantedDate)).days;
       }
       setDays(list);
       setCalendar('ready');
@@ -116,7 +121,7 @@ const TransportBooking = ({ service, children }) => {
     try {
       const last = new Date(`${days[days.length - 1].date}T12:00:00Z`);
       last.setUTCDate(last.getUTCDate() + 1);
-      const more = await loadDays(last.toISOString().slice(0, 10));
+      const { days: more } = await loadDays(last.toISOString().slice(0, 10));
       setDays((current) => [...current, ...more]);
     } catch (error) {
       setFailure(apiError(error, 'Impossible de charger plus de dates.'));
@@ -313,6 +318,16 @@ const TransportBooking = ({ service, children }) => {
     sending.current = false;
     setBusy(false);
   };
+
+  if (calendar === 'closed') {
+    return (
+      <div className="container-page max-w-3xl py-10 md:py-14" data-testid="not-on-sale">
+        <EmptyState icon={CalendarX2} title="Train non disponible pour le moment" action={<Link to="/ferry" className="btn btn-primary">Voir le ferry</Link>}>
+          Nous ne vendons pas de billets de train actuellement. Si vous avez déjà un billet, retrouvez-le dans <Link to="/my-tickets" className="link">vos billets</Link>.
+        </EmptyState>
+      </div>
+    );
+  }
 
   if (result) {
     return (
@@ -536,7 +551,8 @@ const TransportBooking = ({ service, children }) => {
           {summary || <div className="surface p-5 text-muted-foreground">Choisissez un départ : le prix total s'affichera ici.</div>}
         </aside>
       </div>
-      {children}
+      {/* The train may be off sale: its travel advice waits until we know. */}
+      {(isFerry || calendar === 'ready') && children}
     </div>
   );
 };

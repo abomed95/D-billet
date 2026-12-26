@@ -10,7 +10,10 @@ import uuid
 from config import db, FERRY_PASSENGER_PRICE, DAY_TO_WEEKDAY
 from models import TrainBookingRequest
 from services.payment_guard import GATEWAY, resolve_payment_mode
-from services.train_schedule import RULE as TRAIN_RULE, train_heading, train_trips
+from services.clock import has_left
+from services.train_schedule import (
+    NOT_ON_SALE, RULE as TRAIN_RULE, train_heading, train_on_sale, train_trips,
+)
 from services import (
     build_qr_payload, departure_key, departure_usage, ferry_title, get_current_user,
     pay_with_waafi_wallet, reserve_departure, start_waafi_payment, waafipay,
@@ -435,6 +438,12 @@ async def get_ferry_trips(date: str, destination: Optional[str] = None):
         if not trips:
             return _cancelled(cancellations[0])
 
+    if trips:
+        trips = [t for t in trips if not has_left(date, t["departure_time"])]
+        if not trips:
+            return {"date": date, "has_service": False,
+                    "message": "Les traversées du jour sont déjà parties", "trips": []}
+
     # Each crossing has its own boatload: outbound and return do not share seats.
     usage = await departure_usage("ferry", date)
     max_passengers = ferry_settings.get("max_passengers_per_trip", MAX_FERRY_PASSENGERS)
@@ -542,6 +551,8 @@ async def book_ferry(booking: FerryBookingRequest, user: dict = Depends(get_curr
                 break
     
     trip_time = departure_time if booking.trip_type == "aller" else return_time
+    if has_left(booking.date, trip_time):
+        raise HTTPException(status_code=400, detail="Cette traversée est déjà partie")
     
     passenger_price = ferry_settings.get("passenger_price", FERRY_PASSENGER_PRICE)
     child_free_age = ferry_settings.get("child_free_age", CHILD_FREE_AGE)
@@ -782,8 +793,8 @@ async def get_train_trips(date: str):
     settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
     train_settings = settings.get("train", {}) if settings else {}
     
-    if not train_settings.get("active", True):
-        return {"date": date, "has_service": False, "message": "Service train suspendu", "trips": []}
+    if not train_on_sale(train_settings):
+        return {"date": date, "has_service": False, "message": NOT_ON_SALE, "trips": []}
 
     cancellation = await _find_transport_cancellation("train", date)
     if cancellation:
@@ -820,7 +831,8 @@ async def get_train_calendar(
     days: int = Query(14, ge=1, le=31),
 ):
     """Service status for each of the next `days` days, so clients need no rule."""
-    return {"days": [
+    settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
+    return {"on_sale": train_on_sale((settings or {}).get("train")), "days": [
         _calendar_day(await get_train_trips(date=date))
         for date in _calendar_dates(start, days)
     ]}
@@ -844,8 +856,8 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     
     settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
     train_settings = settings.get("train", {}) if settings else {}
-    if not train_settings.get("active", True):
-        raise HTTPException(status_code=400, detail="Service train suspendu")
+    if not train_on_sale(train_settings):
+        raise HTTPException(status_code=400, detail=NOT_ON_SALE)
     on_sale, reason = train_trips(booking.date, train_settings)
     if not on_sale:
         raise HTTPException(status_code=400, detail=reason)

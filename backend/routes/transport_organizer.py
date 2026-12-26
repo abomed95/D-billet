@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from config import db
-from services.train_schedule import SECTIONS, train_heading, train_sections
+from services.train_schedule import SECTIONS, train_heading, train_on_sale, train_sections
 from services import generate_staff_password, get_current_user, hash_password, staff_username_taken
 
 router = APIRouter(prefix="/transport-organizer", tags=["Transport Organizer"])
@@ -667,7 +667,7 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
             "net_revenue": net_revenue,
         },
         "settings": {
-            "active": train_settings.get("active", True),
+            "active": train_on_sale(train_settings),
             "max_passengers_per_trip": train_settings.get("max_passengers_per_trip"),
         },
         "operations": await _compute_operations_summary(user, "train"),
@@ -683,7 +683,7 @@ async def update_train_settings(
     """Update train settings"""
     update_data = {}
     if settings_data.active is not None:
-        update_data["train.active"] = settings_data.active
+        update_data["train.sales_open"] = settings_data.active
     if settings_data.max_passengers_per_trip is not None:
         update_data["train.max_passengers_per_trip"] = settings_data.max_passengers_per_trip
 

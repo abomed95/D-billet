@@ -31,7 +31,8 @@ from models import CartItemAdd, CheckoutRequest, TrainBookingRequest, UserLogin 
 from routes import admin, auth, cart, content, organizer, partners, tickets, transport  # noqa: E402
 from routes import payments as payment_routes  # noqa: E402
 from services import hash_password, waafipay  # noqa: E402
-from services.train_schedule import DJIBOUTI_TZ, NAGAD, train_trips  # noqa: E402
+from services import clock  # noqa: E402
+from services.train_schedule import NAGAD, train_trips  # noqa: E402
 
 USER = {"id": "u1", "role": "user", "phone": None}
 
@@ -43,6 +44,8 @@ def db(monkeypatch):
     for module in (config, auth_service, inventory, payments, payment_routes, admin, auth, cart,
                    content, organizer, partners, tickets, transport):
         monkeypatch.setattr(module, "db", database, raising=False)
+    # Train sales are closed by default; most tests need them open.
+    asyncio.run(database.settings.insert_one({"type": "transport", "train": {"sales_open": True}}))
     monkeypatch.setattr(waafipay, "is_available", lambda: False)
     monkeypatch.setattr(waafipay, "is_api_configured", lambda: False)
     yield database
@@ -211,9 +214,44 @@ def test_past_dates_and_empty_parties_are_refused(db):
     refused(transport.book_ferry(ferry_booking(date="2020-01-07"), USER), 400)
 
 
-def test_a_suspended_train_cannot_be_booked(db):
-    run(db.settings.insert_one({"type": "transport", "train": {"active": False}}))
+def _settings(db, **values):
+    run(db.settings.update_one({"type": "transport"}, {"$set": values}))
+
+
+def test_the_train_is_off_sale_until_the_admin_opens_it(db):
+    # `active: true` is what production already holds: it must not open sales.
+    _settings(db, train={"active": True})
+    closed = run(transport.get_train_calendar(start=None, days=5))
+    assert closed["on_sale"] is False
+    assert not any(day["has_service"] or day["trips"] for day in closed["days"])
     refused(transport.book_train(train_booking(), USER), 400)
+    assert run(admin.get_transport_settings(admin={}))["train"]["active"] is False
+
+    run(admin.update_train_settings(admin={}, active=True))
+    assert run(transport.get_train_calendar(start=None, days=5))["on_sale"] is True
+    run(transport.book_train(train_booking(), USER))
+    run(admin.update_train_settings(admin={}, active=False))
+    refused(transport.book_train(train_booking(), USER), 400)
+
+
+def test_a_crossing_stops_selling_once_it_has_left(db, monkeypatch):
+    day = next_day(weekday=1)  # Tuesday: Tadjoura, 08:00 out and 12:00 back
+    at = lambda time: monkeypatch.setattr(clock, "now_in_djibouti", lambda: datetime.fromisoformat(  # noqa: E731
+        f"{day}T{time}:00+03:00"))
+
+    def on_sale():
+        return [t["trip_type"] for t in run(transport.get_ferry_trips(date=day, destination=None))["trips"]]
+
+    at("07:59")
+    assert on_sale() == ["aller", "retour"]
+    at("08:00")
+    assert on_sale() == ["retour"]
+    refused(transport.book_ferry(ferry_booking(date=day), USER), 400)
+    run(transport.book_ferry(ferry_booking(date=day, trip_type="retour"), USER))
+    at("12:30")
+    gone = run(transport.get_ferry_trips(date=day, destination=None))
+    assert (gone["has_service"], gone["message"]) == (False, "Les traversées du jour sont déjà parties")
+    refused(transport.book_ferry(ferry_booking(date=day, trip_type="retour"), USER), 400)
 
 
 def test_unknown_vehicle_does_not_board_for_free(db):
@@ -270,8 +308,8 @@ def test_train_calendar_matches_what_can_be_booked(db):
             assert booked["total"] == trip["price"]
 
 
-def trips_on(date, settings=None, now=None):
-    trips, reason = train_trips(date, settings, now)
+def trips_on(date):
+    trips, reason = train_trips(date, None)
     return {(t["departure"], t["arrival"]): t for t in trips}, reason
 
 
@@ -284,11 +322,14 @@ def test_the_train_leaves_nagad_on_even_days_and_comes_back_on_odd_days():
     assert trips_on("2031-01-01") == ({}, "Départ non confirmé le 1er du mois")
 
 
-def test_a_stretch_stops_selling_once_its_train_has_left():
-    at = lambda hour, minute: datetime(2030, 12, 28, hour, minute, tzinfo=DJIBOUTI_TZ)  # noqa: E731
-    left, _ = trips_on("2030-12-28", now=at(8, 10))
+def test_a_stretch_stops_selling_once_its_train_has_left(monkeypatch):
+    at = lambda time: monkeypatch.setattr(clock, "now_in_djibouti", lambda: datetime.fromisoformat(  # noqa: E731
+        f"2030-12-28T{time}:00+03:00"))
+    at("08:10")
+    left, _ = trips_on("2030-12-28")
     assert (NAGAD, "Ali Sabieh") not in left and ("Holl-Holl", "Ali Sabieh") in left
-    assert trips_on("2030-12-28", now=at(9, 15)) == ({}, "Le train est déjà parti")
+    at("09:15")
+    assert trips_on("2030-12-28") == ({}, "Le train est déjà parti")
 
 
 @pytest.mark.parametrize("trip", [
@@ -302,7 +343,7 @@ def test_a_stretch_the_train_does_not_run_is_refused(db, trip):
 
 
 def test_every_stretch_shares_the_seats_of_the_train(db):
-    run(db.settings.insert_one({"type": "transport", "train": {"max_passengers_per_trip": 1}}))
+    _settings(db, train={"sales_open": True, "max_passengers_per_trip": 1})
     run(transport.book_train(train_booking(), USER))
     refused(transport.book_train(train_booking(arrival="Dire Dawa"), USER), 400)
 
@@ -312,7 +353,7 @@ def test_the_operator_sets_each_stretch_and_old_settings_are_ignored(db, monkeyp
     monkeypatch.setattr(console, "db", db)
     boss = {"id": "o1", "role": "train_organizer"}
     # What the single 06:00 / 500 DJF timetable left in production settings.
-    run(db.settings.insert_one({"type": "transport", "train": {"price": 500, "departure_time": "06:00"}}))
+    _settings(db, train={"sales_open": True, "price": 500, "departure_time": "06:00"})
     assert run(transport.book_train(train_booking(), USER))["total"] == 724
 
     def save(section, **changes):
@@ -637,7 +678,7 @@ def _party(count):
 
 
 def _transport(db, train=None, ferry=None):
-    run(db.settings.insert_one({"type": "transport", "train": train or {}, "ferry": ferry or {}}))
+    _settings(db, train={"sales_open": True, **(train or {})}, ferry=ferry or {})
 
 
 def _ferry_trip(way="aller"):

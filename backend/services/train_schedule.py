@@ -7,9 +7,9 @@ showed on 26 December 2026 for a Djiboutian passenger, in DJF rounded up. That
 site converts from Ethiopian birr, so its DJF figures drift with the exchange
 rate: every value can be changed per stretch in `settings.train.sections`.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
-DJIBOUTI_TZ = timezone(timedelta(hours=3))
+from .clock import has_left
 
 NAGAD = "Djibouti (Nagad)"
 HOLL = "Holl-Holl"
@@ -41,6 +41,7 @@ SECTIONS = [
 ]
 EDITABLE = ("price", "departure_time", "arrival_time", "active")
 
+NOT_ON_SALE = "Le train n'est pas disponible à la réservation pour le moment"
 RULE = "Jours pairs : Djibouti (Nagad) vers Dire Dawa | Jours impairs : retour vers Djibouti (Nagad)"
 
 
@@ -63,7 +64,16 @@ def train_sections(train_settings: dict | None) -> list:
     ]
 
 
-def train_trips(date: str, train_settings: dict | None, now: datetime | None = None) -> tuple:
+def train_on_sale(train_settings: dict | None) -> bool:
+    """
+    Closed until someone opens it: the operator sells its own tickets, and ours
+    are only worth something at the station once an agreement is signed. The
+    older `active` flag, saved as true by default, does not count as opening.
+    """
+    return bool((train_settings or {}).get("sales_open"))
+
+
+def train_trips(date: str, train_settings: dict | None) -> tuple:
     """(stretches still on sale that day, reason when there is none)."""
     day = datetime.strptime(date, "%Y-%m-%d")
     # After a 31st come two odd days in a row: the direction is not known.
@@ -74,12 +84,7 @@ def train_trips(date: str, train_settings: dict | None, now: datetime | None = N
         section for section in train_sections(train_settings)
         if section["active"] and section["outbound"] == is_outbound(day)
     ]
-    now = now or datetime.now(DJIBOUTI_TZ)
-    ahead = [
-        section for section in sections
-        if datetime.strptime(f"{date} {section['departure_time']}", "%Y-%m-%d %H:%M")
-        .replace(tzinfo=DJIBOUTI_TZ) > now
-    ]
+    ahead = [section for section in sections if not has_left(date, section["departure_time"])]
     if ahead:
         return ahead, None
     return [], "Le train est déjà parti" if sections else "Pas de train en vente ce jour"
