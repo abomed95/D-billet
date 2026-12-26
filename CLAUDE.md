@@ -15,7 +15,7 @@ Djibouti, portee par **ENTREPRISE AMD DIGITAL**.
 Quatre services :
 
 1. **Billetterie d'evenements**
-2. **Train** - ligne Nagad - Holl-Holl - Ali-Sabieh - Dire-Dawa
+2. **Train** - ligne Nagad - Holl-Holl - Ali-Sabieh, et aller simple vers Dire-Dawa
 3. **Ferry** - traversees vers Obock
 4. **Bus** Djibouti - Ali-Sabieh - *module a venir, absent du code aujourd'hui*
 
@@ -309,6 +309,19 @@ Detail et preuves dans [`docs/AUDIT.md`](docs/AUDIT.md).
    `VehicleTypesPanel` ; un type sans prix n'est pas vendu. Tout calcul de
    recettes doit ajouter les vehicules (`find_vehicles`) et ne compter que les
    statuts `valid` et `used`.
+
+20. **Train** : trajets, heures et tarifs par defaut dans
+   `services/train_schedule.py`, releves le 26/12/2026 sur le site de
+   l'exploitant (passenger.edrsc.com), tarif djiboutien. **Jours pairs** : Nagad
+   vers Dire Dawa ; **jours impairs** : retour vers Nagad ; rien le 1er du mois
+   (deux jours impairs de suite apres un 31). L'exploitant convertit depuis le
+   birr : ses prix en DJF bougent. Chaque trajet se modifie dans l'admin
+   (`settings.train.sections`, `TrainSectionsPanel`) ; les anciens champs
+   `train.price` et `train.departure_time` sont ignores. Tous les trajets d'un
+   jour partagent le meme compteur de places.
+21. **Pied de page** : sur telephone, seulement sur l'accueil
+   (`MainLayout`). Les liens legaux restent accessibles par `LegalLinks`, dans
+   `/aide` et `/compte`.
 
 ---
 
