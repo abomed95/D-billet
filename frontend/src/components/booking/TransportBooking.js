@@ -321,7 +321,7 @@ const TransportBooking = ({ service, children }) => {
   return (
     <div className="container-page py-8 md:py-12">
       {busy && <Waiting paying={payment.status === 'live' && total > 0} />}
-      <div className="grid items-start gap-8 lg:grid-cols-[1fr_340px]">
+      <div className="grid items-start gap-8 grid-cols-1 lg:grid-cols-[1fr_340px]">
         <div ref={topRef} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-8 outline-none">
           <Steps steps={STEPS} current={step} />
 

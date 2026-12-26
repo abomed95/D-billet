@@ -45,7 +45,7 @@ const CartPage = () => {
     <div className="container-page max-w-4xl py-8 md:py-12">
       <Steps steps={['Panier', 'Paiement', 'Billets']} current={0} />
       <h1 className="title-2 mt-8">Votre panier</h1>
-      <div className="mt-5 grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="mt-5 grid items-start gap-6 grid-cols-1 lg:grid-cols-[1fr_320px]">
         <ul className="surface divide-y divide-border">
           {cart.items.map((item) => (
             <li key={`${item.event_id}-${item.ticket_type_id}`} className="flex items-start justify-between gap-4 p-5" data-testid={`cart-item-${item.ticket_type_id}`}>

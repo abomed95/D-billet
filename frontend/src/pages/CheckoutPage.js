@@ -75,7 +75,7 @@ const CheckoutPage = () => {
       {busy && <Waiting paying={payment.status === 'live' && total > 0} />}
       <Steps steps={['Panier', 'Paiement', 'Billets']} current={1} />
       <h1 className="title-2 mt-8">Vérifier et payer</h1>
-      <div className="mt-5 grid items-start gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="mt-5 grid items-start gap-6 grid-cols-1 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5 lg:order-1">
           <PaymentFields config={payment} amount={total} payerPhone={payerPhone} onPayerPhone={(value) => { setPayerPhone(value); setPhoneError(''); }} error={phoneError} />
           {failure && <p className="notice notice-danger" role="alert" data-testid="checkout-error">{failure}</p>}

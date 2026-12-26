@@ -66,7 +66,7 @@ const LegalPage = ({ page: fixedPage }) => {
     <>
       <Seo title={config.title} description={config.description} path={config.path} />
       <PageHeader title={config.title}>{content?.last_updated && `Dernière mise à jour : ${formatDate(content.last_updated)}`}</PageHeader>
-      <div className="container-page grid gap-10 py-10 lg:grid-cols-[240px_1fr] lg:py-14">
+      <div className="container-page grid gap-10 py-10 grid-cols-1 lg:grid-cols-[240px_1fr] lg:py-14">
         <nav aria-label="Pages légales" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:gap-1 lg:px-0">
           {Object.entries(PAGES).filter(([key]) => key !== 'support').map(([key, item]) => (
             <Link key={key} to={item.path} aria-current={key === page ? 'page' : undefined} className={`flex min-h-[44px] shrink-0 items-center rounded-xl px-3.5 text-[15px] font-semibold ${key === page ? 'bg-accent text-primary' : 'text-muted-foreground hover:bg-secondary'}`}>{item.title}</Link>

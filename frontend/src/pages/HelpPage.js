@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Mail, MessageCircle, Phone } from 'lucide-react';
 import FaqList from '../components/FaqList';
+import LegalLinks from '../components/LegalLinks';
 import PageHeader from '../components/PageHeader';
 import Seo from '../components/Seo';
 import { faqStructuredData } from '../data/faq';
@@ -33,6 +34,10 @@ const HelpPage = () => (
             </li>
           ))}
         </ul>
+      </section>
+      <section className="pt-12 md:hidden" aria-labelledby="legal-title">
+        <h2 id="legal-title" className="title-3 mb-2">Informations légales</h2>
+        <div className="surface px-5 py-1"><LegalLinks /></div>
       </section>
     </div>
   </>

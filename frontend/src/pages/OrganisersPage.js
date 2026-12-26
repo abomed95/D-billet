@@ -98,7 +98,7 @@ const OrganisersPage = () => (
       <p>Vendez vos billets en ligne, suivez vos ventes et contrôlez les entrées avec un téléphone.</p>
       <a href="#demande" className="btn btn-gold mt-6">Devenir organisateur</a>
     </PageHeader>
-    <div className="container-page section grid items-start gap-12 lg:grid-cols-[1fr_1.1fr]">
+    <div className="container-page section grid items-start gap-12 grid-cols-1 lg:grid-cols-[1fr_1.1fr]">
       <section aria-labelledby="tools">
         <h2 id="tools" className="title-2">Tout ce qu'il faut le jour J</h2>
         <ul className="mt-7 space-y-6">

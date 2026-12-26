@@ -55,7 +55,7 @@ const EventDetailPage = () => {
   }, [event, canonical, pathname, navigate]);
 
   if (state === 'loading') {
-    return <div className="container-page grid gap-8 py-10 lg:grid-cols-[1.4fr_1fr]" role="status" aria-label="Chargement de l'événement"><div className="aspect-[16/9] animate-pulse rounded-3xl bg-secondary" /><div className="h-72 animate-pulse rounded-2xl bg-secondary" /></div>;
+    return <div className="container-page grid gap-8 py-10 grid-cols-1 lg:grid-cols-[1.4fr_1fr]" role="status" aria-label="Chargement de l'événement"><div className="aspect-[16/9] animate-pulse rounded-3xl bg-secondary" /><div className="h-72 animate-pulse rounded-2xl bg-secondary" /></div>;
   }
   if (!event) {
     return (
@@ -116,7 +116,7 @@ const EventDetailPage = () => {
       <Seo title={`${event.title} : billets`} description={(event.description || `Réservez vos billets pour ${event.title} à Djibouti.`).slice(0, 155)} path={canonical} image={event.image_url || undefined} type="article" structuredData={structuredData} />
       <div className="container-page py-6 md:py-10">
         <Link to="/events" className="link mb-5 inline-flex min-h-[44px] items-center gap-2"><ArrowLeft size={18} aria-hidden="true" /> Tous les événements</Link>
-        <div className="grid items-start gap-8 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid items-start gap-8 grid-cols-1 lg:grid-cols-[1.4fr_1fr]">
           <div>
             <img src={event.image_url || '/photos/event-800.jpg'} alt={event.image_url ? `Affiche : ${event.title}` : ''} className="aspect-[16/9] w-full rounded-3xl bg-event object-cover" />
             <p className="mt-6 font-semibold text-primary">{categoryLabel(event.category)}</p>
