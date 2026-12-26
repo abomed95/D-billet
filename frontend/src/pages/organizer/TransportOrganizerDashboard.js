@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import TrainSectionsPanel from '../../components/admin/TrainSectionsPanel';
 import VehicleTypesPanel from '../../components/admin/VehicleTypesPanel';
 import axios from 'axios';
 import {
@@ -119,8 +120,6 @@ const TransportOrganizerDashboard = () => {
   const [maxPassengers, setMaxPassengers] = useState(150);
   const [maxVehicles, setMaxVehicles] = useState(20);
 
-  const [trainPrice, setTrainPrice] = useState(500);
-  const [trainDepartureTime, setTrainDepartureTime] = useState('06:00');
   const [trainActive, setTrainActive] = useState(true);
   const [trainCapacity, setTrainCapacity] = useState('');
 
@@ -152,6 +151,12 @@ const TransportOrganizerDashboard = () => {
     setAgencyForm(EMPTY_AGENCY);
     setCredentialsNotice(null);
   }, [transportType]);
+
+  // Train and ferry figures have different shapes: never draw one with the other's.
+  const switchTo = (type) => {
+    if (type !== transportType) setDashboardData(null);
+    setTransportType(type);
+  };
 
   const fetchDashboard = useCallback(async () => {
     setLoading(true);
@@ -198,8 +203,6 @@ const TransportOrganizerDashboard = () => {
         setMaxPassengers(dashboard.settings.max_passengers_per_trip || 150);
         setMaxVehicles(dashboard.settings.max_vehicles_per_trip || 20);
       } else {
-        setTrainPrice(dashboard.settings.ticket_price || 500);
-        setTrainDepartureTime(dashboard.settings.departure_time || '06:00');
         setTrainActive(Boolean(dashboard.settings.active ?? true));
         setTrainCapacity(dashboard.settings.max_passengers_per_trip ?? '');
       }
@@ -255,8 +258,6 @@ const TransportOrganizerDashboard = () => {
         axios.put(
           `${API}/transport-organizer/train/settings`,
             {
-              price: trainPrice,
-              departure_time: trainDepartureTime,
               active: trainActive,
               ...(trainCapacity === '' ? {} : { max_passengers_per_trip: Number(trainCapacity) }),
             },
@@ -565,7 +566,7 @@ const TransportOrganizerDashboard = () => {
             {isAdmin && (
               <div className="flex bg-muted rounded-xl p-1">
                 <button
-                  onClick={() => setTransportType('ferry')}
+                  onClick={() => switchTo('ferry')}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                     transportType === 'ferry' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
                   }`}
@@ -573,7 +574,7 @@ const TransportOrganizerDashboard = () => {
                   Ferry
                 </button>
                 <button
-                  onClick={() => setTransportType('train')}
+                  onClick={() => switchTo('train')}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                     transportType === 'train' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
                   }`}
@@ -832,24 +833,6 @@ const TransportOrganizerDashboard = () => {
                   ) : (
                     <>
                       <div>
-                        <Label className="text-foreground/80 mb-2 block">Prix billet (DJF)</Label>
-                        <Input
-                          type="number"
-                          value={trainPrice}
-                          onChange={(event) => setTrainPrice(Number(event.target.value || 0))}
-                          className="bg-muted border-border text-foreground"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-foreground/80 mb-2 block">Heure de depart</Label>
-                        <Input
-                          type="time"
-                          value={trainDepartureTime}
-                          onChange={(event) => setTrainDepartureTime(event.target.value)}
-                          className="bg-muted border-border text-foreground"
-                        />
-                      </div>
-                      <div>
                         <Label htmlFor="train-capacity" className="text-foreground/80 mb-2 block">Places par train</Label>
                         <Input
                           id="train-capacity"
@@ -886,7 +869,7 @@ const TransportOrganizerDashboard = () => {
                 </Button>
               </div>
 
-              {transportType === 'ferry' && <VehicleTypesPanel />}
+              {transportType === 'ferry' ? <VehicleTypesPanel /> : <TrainSectionsPanel />}
             </div>
           )}
 

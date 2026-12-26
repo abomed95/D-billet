@@ -19,7 +19,7 @@ export const FAQ = [
   },
   {
     q: 'Comment réserver un train ?',
-    a: "Ouvrez la page Train et choisissez une date : le sens du trajet entre Djibouti et Ali Sabieh, l'heure et le prix s'affichent. Ajoutez les voyageurs avec leur pièce d'identité, puis payez.",
+    a: "Ouvrez la page Train et choisissez une date : le sens du trajet entre Nagad, Holl-Holl et Ali Sabieh, ou vers Dire Dawa, l'heure et le prix s'affichent. Ajoutez les voyageurs avec leur pièce d'identité, puis payez.",
   },
   {
     q: 'Comment réserver un ferry ?',

@@ -602,8 +602,7 @@ class TestAdminTransport:
         
         # Train settings
         assert "active" in data["train"]
-        assert "routes" in data["train"]
-        assert "departure_time" in data["train"]
+        assert len(data["train"]["sections"]) == 9
         
         # Ferry settings
         assert "active" in data["ferry"]
@@ -613,24 +612,6 @@ class TestAdminTransport:
         print(f"✓ Transport settings retrieved:")
         print(f"  - Train: {'Active' if data['train']['active'] else 'Inactive'}")
         print(f"  - Ferry: {'Active' if data['ferry']['active'] else 'Inactive'}")
-
-    def test_update_train_settings(self, admin_headers):
-        """Test PUT /api/admin/transport/train - Update train settings"""
-        response = requests.put(
-            f"{BASE_URL}/api/admin/transport/train?active=true&departure_time=07:00",
-            headers=admin_headers
-        )
-        assert response.status_code == 200
-        data = response.json()
-        assert data["train"]["active"] == True
-        assert data["train"]["departure_time"] == "07:00"
-        print("✓ Train settings updated")
-        
-        # Restore departure time
-        requests.put(
-            f"{BASE_URL}/api/admin/transport/train?departure_time=06:00",
-            headers=admin_headers
-        )
 
     def test_toggle_train_service(self, admin_headers):
         """Test PUT /api/admin/transport/train - Toggle train service"""

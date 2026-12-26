@@ -56,7 +56,7 @@ API_DESCRIPTION = """
 
 ### 🎫 Fonctionnalités principales:
 - **Événements**: Création, gestion et vente de billets
-- **Train**: Réservation Djibouti ↔ Ali Sabieh
+- **Train**: Nagad, Holl-Holl, Ali Sabieh, et aller vers Dire Dawa
 - **Ferry**: Réservation Djibouti ↔ Tadjoura/Obock avec véhicules
 
 ### 🔐 Authentification:

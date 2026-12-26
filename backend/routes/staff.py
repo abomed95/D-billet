@@ -14,6 +14,7 @@ from models import (
     StaffCreate, StaffUpdate, StaffLogin, StaffResponse, StaffTokenResponse,
     ScanRequest
 )
+from services.train_schedule import train_heading
 from services import (
     boarding_place,
     departure_key,
@@ -129,6 +130,13 @@ def _trip_title(ticket: dict) -> str:
     return ticket.get("event_title") or ""
 
 
+def _departure_title(ticket: dict) -> str:
+    """The day's train carries several stretches: name the train, not one of them."""
+    if ticket.get("type") == "train":
+        return train_heading(ticket["event_date"])
+    return _trip_title(ticket)
+
+
 async def _upcoming_departures(staff: dict) -> list:
     """Departures with confirmed tickets, from today to a week ahead."""
     today = datetime.now(DJIBOUTI_TZ).date()
@@ -149,13 +157,15 @@ async def _upcoming_departures(staff: dict) -> list:
     for ticket in tickets:
         entry = departures.setdefault(_departure_of(ticket), {
             "id": _departure_of(ticket),
-            "title": _trip_title(ticket),
+            "title": _departure_title(ticket),
             "date": ticket["event_date"],
             "time": ticket.get("event_time") or "",
             "venue": boarding_place(ticket),
             "total_tickets": 0,
             "scanned_tickets": 0,
         })
+        if (ticket.get("event_time") or "") < entry["time"]:  # a train starts at its first station
+            entry["time"], entry["venue"] = ticket.get("event_time") or "", boarding_place(ticket)
         entry["total_tickets"] += 1
         entry["scanned_tickets"] += ticket["status"] == "used"
     return sorted(departures.values(), key=lambda d: (d["date"], d["time"], d["id"]))
@@ -271,7 +281,7 @@ async def staff_manifest(
     return {
         "event_id": event_id,
         "event_title": (
-            _trip_title(first) if staff.get("is_transport") else first.get("event_title", "")
+            _departure_title(first) if staff.get("is_transport") else first.get("event_title", "")
         ),
         "date": date or first.get("event_date", ""),
         "generated_at": datetime.now(timezone.utc).isoformat(),

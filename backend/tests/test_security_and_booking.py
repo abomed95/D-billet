@@ -11,7 +11,7 @@ import asyncio
 import os
 import sys
 import tempfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -31,6 +31,7 @@ from models import CartItemAdd, CheckoutRequest, TrainBookingRequest, UserLogin 
 from routes import admin, auth, cart, content, organizer, partners, tickets, transport  # noqa: E402
 from routes import payments as payment_routes  # noqa: E402
 from services import hash_password, waafipay  # noqa: E402
+from services.train_schedule import DJIBOUTI_TZ, NAGAD, train_trips  # noqa: E402
 
 USER = {"id": "u1", "role": "user", "phone": None}
 
@@ -61,7 +62,7 @@ def refused(coroutine, status):
 
 def next_day(*, odd=None, weekday=None):
     day = transport._today_in_djibouti() + timedelta(days=1)
-    while (odd is not None and (day.day % 2 == 1) != odd) or (
+    while day.day == 1 or (odd is not None and (day.day % 2 == 1) != odd) or (
         weekday is not None and day.weekday() != weekday
     ):
         day += timedelta(days=1)
@@ -70,8 +71,8 @@ def next_day(*, odd=None, weekday=None):
 
 def train_booking(**overrides):
     return TrainBookingRequest(**{
-        "date": next_day(odd=True),
-        "departure": "Djibouti",
+        "date": next_day(odd=False),
+        "departure": "Djibouti (Nagad)",
         "arrival": "Ali Sabieh",
         "passengers": [{"full_name": "Test", "phone": "77000000", "passport_or_cni": "X1"}],
         "payment_method": "waafi",
@@ -262,9 +263,74 @@ def test_train_calendar_matches_what_can_be_booked(db):
     days = run(transport.get_train_calendar(start=None, days=14))["days"]
     assert len(days) == 14
     for day in days:
-        trip = day["trips"][0]
-        run(transport.book_train(train_booking(
-            date=day["date"], departure=trip["departure"], arrival=trip["arrival"]), USER))
+        assert day["has_service"] == bool(day["trips"]) and (day["trips"] or day["message"])
+        for trip in day["trips"]:
+            booked = run(transport.book_train(train_booking(
+                date=day["date"], departure=trip["departure"], arrival=trip["arrival"]), USER))
+            assert booked["total"] == trip["price"]
+
+
+def trips_on(date, settings=None, now=None):
+    trips, reason = train_trips(date, settings, now)
+    return {(t["departure"], t["arrival"]): t for t in trips}, reason
+
+
+def test_the_train_leaves_nagad_on_even_days_and_comes_back_on_odd_days():
+    out, _ = trips_on("2030-12-28")
+    back, _ = trips_on("2030-12-29")
+    assert out[NAGAD, "Dire Dawa"]["departure_time"] == "08:00"
+    assert out[NAGAD, "Dire Dawa"]["international"] and not out[NAGAD, "Ali Sabieh"]["international"]
+    assert set(back) == {("Ali Sabieh", NAGAD), ("Ali Sabieh", "Holl-Holl"), ("Holl-Holl", NAGAD)}
+    assert trips_on("2031-01-01") == ({}, "Départ non confirmé le 1er du mois")
+
+
+def test_a_stretch_stops_selling_once_its_train_has_left():
+    at = lambda hour, minute: datetime(2030, 12, 28, hour, minute, tzinfo=DJIBOUTI_TZ)  # noqa: E731
+    left, _ = trips_on("2030-12-28", now=at(8, 10))
+    assert (NAGAD, "Ali Sabieh") not in left and ("Holl-Holl", "Ali Sabieh") in left
+    assert trips_on("2030-12-28", now=at(9, 15)) == ({}, "Le train est déjà parti")
+
+
+@pytest.mark.parametrize("trip", [
+    {"departure": "Ali Sabieh", "arrival": NAGAD},  # wrong way that day
+    {"departure": "Dire Dawa", "arrival": NAGAD},  # no return ticket from Ethiopia
+    {"departure": "Djibouti", "arrival": "Ali Sabieh"},  # name used before Nagad
+])
+def test_a_stretch_the_train_does_not_run_is_refused(db, trip):
+    refused(transport.book_train(train_booking(**trip), USER), 400)
+    assert run(db.tickets.count_documents({})) == 0
+
+
+def test_every_stretch_shares_the_seats_of_the_train(db):
+    run(db.settings.insert_one({"type": "transport", "train": {"max_passengers_per_trip": 1}}))
+    run(transport.book_train(train_booking(), USER))
+    refused(transport.book_train(train_booking(arrival="Dire Dawa"), USER), 400)
+
+
+def test_the_operator_sets_each_stretch_and_old_settings_are_ignored(db, monkeypatch):
+    from routes import transport_organizer as console
+    monkeypatch.setattr(console, "db", db)
+    boss = {"id": "o1", "role": "train_organizer"}
+    # What the single 06:00 / 500 DJF timetable left in production settings.
+    run(db.settings.insert_one({"type": "transport", "train": {"price": 500, "departure_time": "06:00"}}))
+    assert run(transport.book_train(train_booking(), USER))["total"] == 724
+
+    def save(section, **changes):
+        update = console.TrainSectionUpdate(**{
+            "price": 800, "departure_time": "08:05", "arrival_time": "09:20", **changes})
+        return run(console.update_train_section(section, update, user=boss))["sections"]
+
+    save("nagad-ali-sabieh")
+    booked = run(transport.book_train(train_booking(), USER))
+    assert (booked["total"], booked["trip"]["time"]) == (800, "08:05")
+    assert len(save("nagad-ali-sabieh", active=False)) == 9
+    refused(transport.book_train(train_booking(), USER), 400)
+    assert run(transport.book_train(train_booking(arrival="Dire Dawa"), USER))["total"] == 3190
+    refused(console.update_train_section("lune", console.TrainSectionUpdate(
+        price=1, departure_time="08:00", arrival_time="09:00"), user=boss), 404)
+    for wrong in ({"price": 0}, {"departure_time": "8h"}, {"arrival_time": "24:00"}):
+        with pytest.raises(ValidationError):
+            save("nagad-ali-sabieh", **wrong)
 
 
 def test_cancelling_one_ferry_route_keeps_the_other(db):
@@ -587,19 +653,19 @@ def test_the_train_stops_selling_when_full(db):
     run(transport.book_train(train_booking(), USER))
     assert "complet" in refused(transport.book_train(train_booking(), USER), 400).detail
     assert run(db.tickets.count_documents({})) == 5
-    assert run(transport.get_train_trips(date=next_day(odd=True)))["trips"][0]["seats_remaining"] == 0
+    assert run(transport.get_train_trips(date=next_day(odd=False)))["trips"][0]["seats_remaining"] == 0
 
 
 def test_a_train_limit_set_late_counts_earlier_sales(db):
     run(transport.book_train(train_booking(passengers=_party(3)), USER))
-    assert run(transport.get_train_trips(date=next_day(odd=True)))["trips"][0]["seats_remaining"] is None
+    assert run(transport.get_train_trips(date=next_day(odd=False)))["trips"][0]["seats_remaining"] is None
     _transport(db, train={"max_passengers_per_trip": 3})
     refused(transport.book_train(train_booking(), USER), 400)
 
 
 def test_tickets_sold_before_the_counter_existed_are_counted(db):
     _transport(db, train={"max_passengers_per_trip": 2})
-    day = next_day(odd=True)
+    day = next_day(odd=False)
     for index, status in enumerate(["valid", "used", "cancelled"]):
         run(db.tickets.insert_one({"id": f"old{index}", "type": "train", "event_date": day, "status": status}))
     refused(transport.book_train(train_booking(), USER), 400)
@@ -655,7 +721,7 @@ def test_an_abandoned_payment_page_releases_seats_only_once(db, monkeypatch):
     # The callback and a manual check both read the payment while it was pending.
     for _ in range(2):
         assert run(payments._cancel_payment(dict(stale), "customer_aborted"))["status"] == "cancelled"
-    assert run(transport.get_train_trips(date=next_day(odd=True)))["trips"][0]["seats_remaining"] == 2
+    assert run(transport.get_train_trips(date=next_day(odd=False)))["trips"][0]["seats_remaining"] == 2
 
 
 def test_no_seat_is_held_when_the_order_cannot_be_paid(db, monkeypatch):

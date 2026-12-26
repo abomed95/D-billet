@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { ArrowLeft, ArrowRight, CalendarX2, Car, Clock, Megaphone, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarX2, Car, Clock, Globe, Megaphone, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE, isPrerender } from '../../lib/api';
 import { apiError, isPaymentUncertain } from '../../lib/apiError';
@@ -25,6 +25,9 @@ const PAGE_DAYS = 14;
 const emptyPassenger = () => ({ full_name: '', phone: '', passport_or_cni: '', age: '' });
 const digits = (value) => value.replace(/\D/g, '');
 const tripKey = (trip) => `${trip.departure}-${trip.arrival}-${trip.departure_time}`;
+
+/** Ferry trips keep their island town both ways; a train goes to its arrival. */
+const destinationOf = (trip) => trip.destination || trip.arrival;
 
 const FEW_SEATS = 20;
 
@@ -126,16 +129,26 @@ const TransportBooking = ({ service, children }) => {
   const visibleDays = useMemo(
     () =>
       days.map((day) => {
-        const trips = day.trips.filter((item) => !destination || item.destination === destination);
+        const trips = day.trips.filter((item) => !destination || destinationOf(item) === destination);
         return { ...day, trips, has_service: day.has_service && trips.length > 0 };
       }),
     [days, destination]
   );
   const destinations = useMemo(
-    () => (isFerry ? [...new Set(days.flatMap((day) => day.trips.map((item) => item.destination)))].sort() : []),
-    [days, isFerry]
+    () => [...new Set(days.flatMap((day) => day.trips.map(destinationOf)))].sort(),
+    [days]
   );
   const selectedDay = visibleDays.find((day) => day.date === date);
+  const chooseDestination = (name) => {
+    setDestination(name);
+    setTrip(null);
+  };
+  // A destination is not served every day: move on to the first day it is.
+  useEffect(() => {
+    if (!destination || selectedDay?.has_service) return;
+    const next = visibleDays.find((day) => day.has_service && day.trips.some((item) => item.seats_remaining !== 0));
+    if (next) setDate(next.date);
+  }, [destination, selectedDay, visibleDays]);
   // The calendar may be a few minutes old: prefer the seat counts just fetched.
   const trips = useMemo(
     () => (selectedDay?.has_service ? selectedDay.trips : []).map((item) => details?.trips?.find((fresh) => tripKey(fresh) === tripKey(item)) || item),
@@ -313,7 +326,7 @@ const TransportBooking = ({ service, children }) => {
     <div className="surface p-5">
       <h2 className="title-3">Votre voyage</h2>
       <p className="mt-3 flex items-center gap-2 font-bold">{trip.departure} <ArrowRight size={16} aria-label="vers" /> {trip.arrival}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{formatDayLong(date)}, départ à {trip.departure_time}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{formatDayLong(date)}, départ à {trip.departure_time}{trip.arrival_time && `, arrivée à ${trip.arrival_time}`}</p>
       <div className="mt-4 border-t border-border pt-4"><PriceLines lines={lines} discount={discount} total={total} /></div>
     </div>
   );
@@ -345,7 +358,7 @@ const TransportBooking = ({ service, children }) => {
                       <h2 className="title-3 mb-3">Destination</h2>
                       <div className="flex flex-wrap gap-2">
                         {['', ...destinations].map((name) => (
-                          <button key={name || 'all'} type="button" className="chip" aria-pressed={destination === name} onClick={() => { setDestination(name); setTrip(null); }}>
+                          <button key={name || 'all'} type="button" className="chip" aria-pressed={destination === name} onClick={() => chooseDestination(name)}>
                             {name || 'Toutes'}
                           </button>
                         ))}
@@ -382,7 +395,7 @@ const TransportBooking = ({ service, children }) => {
                             >
                               <span>
                                 <span className="flex items-center gap-2 text-lg font-bold">{item.departure} <ArrowRight size={18} aria-label="vers" /> {item.arrival}</span>
-                                <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><Clock size={15} aria-hidden="true" /> Départ à {item.departure_time}</span>
+                                <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><Clock size={15} aria-hidden="true" /> Départ à {item.departure_time}{item.arrival_time && `, arrivée à ${item.arrival_time}`}</span>
                                 <TripSeats trip={item} />
                               </span>
                               <span className="amount text-lg">{formatPrice(item.price)}<span className="block text-xs sm:text-right font-medium text-muted-foreground">par {isFerry ? 'adulte' : 'personne'}</span></span>
@@ -395,6 +408,12 @@ const TransportBooking = ({ service, children }) => {
                     <EmptyState icon={CalendarX2} title="Aucun départ à ces dates">
                       {selectedDay?.message || 'Choisissez une autre date ou une autre destination.'}
                     </EmptyState>
+                  )}
+                  {trip?.international && (
+                    <p className="notice notice-warning" data-testid="border-notice">
+                      <Globe size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
+                      <span><strong className="block">Passage de la frontière éthiopienne</strong>Voyagez avec votre passeport et, si votre situation l'exige, un visa. Aller simple uniquement.</span>
+                    </p>
                   )}
                   <button type="button" disabled={!trip} onClick={() => goTo(1)} className="btn btn-primary w-full sm:w-auto" data-testid="to-travellers">
                     Continuer vers les voyageurs <ArrowRight size={18} aria-hidden="true" />

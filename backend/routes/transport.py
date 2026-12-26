@@ -7,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 import uuid
 
-from config import db, FERRY_PASSENGER_PRICE, TRAIN_PRICE, DAY_TO_WEEKDAY
+from config import db, FERRY_PASSENGER_PRICE, DAY_TO_WEEKDAY
 from models import TrainBookingRequest
 from services.payment_guard import GATEWAY, resolve_payment_mode
+from services.train_schedule import RULE as TRAIN_RULE, train_heading, train_trips
 from services import (
     build_qr_payload, departure_key, departure_usage, ferry_title, get_current_user,
     pay_with_waafi_wallet, reserve_departure, start_waafi_payment, waafipay,
@@ -774,13 +775,9 @@ async def get_vehicle_types():
 @router.get("/train/trips")
 async def get_train_trips(date: str):
     try:
-        trip_date = datetime.strptime(date, "%Y-%m-%d")
+        datetime.strptime(date, "%Y-%m-%d")
     except ValueError:
         raise HTTPException(status_code=400, detail="Format de date invalide")
-    
-    day = trip_date.day
-    is_odd = day % 2 == 1
-    direction = "Djibouti-Ali Sabieh" if is_odd else "Ali Sabieh-Djibouti"
     
     settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
     train_settings = settings.get("train", {}) if settings else {}
@@ -798,22 +795,20 @@ async def get_train_trips(date: str):
             "trips": [],
         }
     
-    departure_time = train_settings.get("departure_time", "06:00")
-    price = train_settings.get("price", TRAIN_PRICE)
-    
-    if is_odd:
-        trips = [{"departure": "Djibouti", "arrival": "Ali Sabieh", "departure_time": departure_time, "price": price}]
-    else:
-        trips = [{"departure": "Ali Sabieh", "arrival": "Djibouti", "departure_time": departure_time, "price": price}]
+    trips, reason = train_trips(date, train_settings)
+    if not trips:
+        return {"date": date, "has_service": False, "message": reason, "trips": []}
 
+    # One train a day: every stretch shares its seats.
     taken = (await departure_usage("train", date)).get(departure_key("train", date), {"seats": 0})
-    trips[0]["seats_remaining"] = _remaining(train_settings.get("max_passengers_per_trip"), taken["seats"])
+    left = _remaining(train_settings.get("max_passengers_per_trip"), taken["seats"])
+    trips = [{**trip, "seats_remaining": left} for trip in trips]
     
     return {
         "date": date,
         "has_service": True,
-        "direction": direction,
-        "rule": "Jours impairs: Djibouti -> Ali Sabieh | Jours pairs: Ali Sabieh -> Djibouti",
+        "direction": train_heading(date),
+        "rule": TRAIN_RULE,
         "announcements": await _list_public_transport_announcements("train", date),
         "trips": trips
     }
@@ -840,18 +835,6 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     
     _check_booking_basics(trip_date, booking.passengers)
 
-    day = trip_date.day
-    is_odd = day % 2 == 1
-    
-    expected_departure = "Djibouti" if is_odd else "Ali Sabieh"
-    expected_arrival = "Ali Sabieh" if is_odd else "Djibouti"
-    
-    if booking.departure != expected_departure or booking.arrival != expected_arrival:
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Le {booking.date}, le train circule uniquement de {expected_departure} a {expected_arrival}"
-        )
-
     cancellation = await _find_transport_cancellation("train", booking.date)
     if cancellation:
         raise HTTPException(
@@ -863,8 +846,18 @@ async def book_train(booking: TrainBookingRequest, user: dict = Depends(get_curr
     train_settings = settings.get("train", {}) if settings else {}
     if not train_settings.get("active", True):
         raise HTTPException(status_code=400, detail="Service train suspendu")
-    departure_time = train_settings.get("departure_time", "06:00")
-    price = train_settings.get("price", TRAIN_PRICE)
+    on_sale, reason = train_trips(booking.date, train_settings)
+    if not on_sale:
+        raise HTTPException(status_code=400, detail=reason)
+    trip = next((item for item in on_sale
+                 if (item["departure"], item["arrival"]) == (booking.departure, booking.arrival)), None)
+    if not trip:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Pas de train de {booking.departure} à {booking.arrival} à cette date",
+        )
+    departure_time = trip["departure_time"]
+    price = trip["price"]
     
     total_price = price * len(booking.passengers)
     discount = 0

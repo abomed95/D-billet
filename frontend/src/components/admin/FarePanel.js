@@ -7,7 +7,6 @@ import { apiError } from '../../lib/apiError';
 import { formatPrice } from '../../lib/format';
 
 const FARES = {
-  train: { url: '/transport-organizer/train/settings', key: 'price', hint: 'Par personne, dans les deux sens.' },
   ferry: { url: '/transport-organizer/ferry/settings', key: 'passenger_price', hint: 'Par adulte et par traversée, vers Tadjoura comme vers Obock.' },
 };
 

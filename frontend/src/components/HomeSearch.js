@@ -43,7 +43,11 @@ const HomeSearch = () => {
             </label>
           </>
         )}
-        {mode === 'train' && <p className="flex min-h-[48px] items-center font-bold md:col-span-1">Djibouti – Ali Sabieh</p>}
+        {mode === 'train' && (
+          <label className="block"><span className="field-label">Destination</span>
+            <select name="destination" className="field"><option value="">Toutes</option><option>Ali Sabieh</option><option>Dire Dawa</option><option value="Djibouti (Nagad)">Djibouti (Nagad)</option><option>Holl-Holl</option></select>
+          </label>
+        )}
         {mode === 'ferry' && (
           <label className="block"><span className="field-label">Destination</span>
             <select name="destination" className="field"><option value="">Tadjoura ou Obock</option><option>Tadjoura</option><option>Obock</option></select>

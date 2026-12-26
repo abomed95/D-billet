@@ -8,10 +8,11 @@ import re
 import unicodedata
 import uuid
 
-from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE, TRAIN_PRICE
+from config import db, DAY_TO_WEEKDAY, FERRY_PASSENGER_PRICE
 from models import OrganizerCreate, OrganizerResponse, TransportStaffCreate, TransportStaffUpdate
 from routes.tickets import scanner_validate_ticket
 from routes.transport import MAX_FERRY_PASSENGERS, MAX_FERRY_VEHICLES, _get_default_ferry_schedule
+from services.train_schedule import train_sections
 from services import find_vehicles, get_admin_user, hash_password, generate_staff_password, staff_username_taken, with_title
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -564,11 +565,6 @@ async def get_transport_settings(admin: dict = Depends(get_admin_user)):
             "type": "transport",
             "train": {
                 "active": True,
-                "departure_time": "06:00",
-                "routes": [
-                    {"from": "Djibouti", "to": "Ali Sabieh", "price": 500},
-                    {"from": "Ali Sabieh", "to": "Djibouti", "price": 500}
-                ]
             },
             "ferry": {
                 "active": True,
@@ -587,7 +583,9 @@ async def get_transport_settings(admin: dict = Depends(get_admin_user)):
         await db.settings.insert_one({**settings})
 
     # What the booking routes charge when nothing was ever saved.
-    settings.setdefault("train", {}).setdefault("price", TRAIN_PRICE)
+    train = settings.setdefault("train", {})
+    train.setdefault("active", True)
+    train["sections"] = train_sections(train)
     ferry = settings.setdefault("ferry", {})
     ferry.setdefault("passenger_price", FERRY_PASSENGER_PRICE)
     ferry.setdefault("max_passengers_per_trip", MAX_FERRY_PASSENGERS)
@@ -601,14 +599,11 @@ async def get_transport_settings(admin: dict = Depends(get_admin_user)):
 async def update_train_settings(
     admin: dict = Depends(get_admin_user),
     active: Optional[bool] = None,
-    departure_time: Optional[str] = None
 ):
-    """Update train settings"""
+    """Open or suspend train sales; hours and fares are set per stretch."""
     update_data = {}
     if active is not None:
         update_data["train.active"] = active
-    if departure_time is not None:
-        update_data["train.departure_time"] = departure_time
     
     if update_data:
         await db.settings.update_one(

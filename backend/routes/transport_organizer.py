@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from config import db
+from services.train_schedule import SECTIONS, train_heading, train_sections
 from services import generate_staff_password, get_current_user, hash_password, staff_username_taken
 
 router = APIRouter(prefix="/transport-organizer", tags=["Transport Organizer"])
@@ -35,10 +36,15 @@ class TransportSettings(BaseModel):
 
 
 class TrainSettingsUpdate(BaseModel):
-    price: Optional[int] = None
-    departure_time: Optional[str] = None
     active: Optional[bool] = None
     max_passengers_per_trip: Optional[int] = Field(None, ge=1)
+
+
+class TrainSectionUpdate(BaseModel):
+    price: int = Field(ge=1)
+    departure_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    arrival_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    active: bool = True
 
 
 class TransportAnnouncementCreate(BaseModel):
@@ -618,7 +624,6 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
         "created_at": {"$gte": week_start.isoformat()},
     })
 
-    ticket_price = train_settings.get("price", 500)
     commission_rate = train_settings.get("commission_rate", 10)
     all_tickets = await db.tickets.find({"type": "train", **SOLD}, {"_id": 0, "price": 1}).to_list(10000)
 
@@ -630,8 +635,6 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
     for i in range(7):
         date_value = today + timedelta(days=i)
         date_str = date_value.strftime("%Y-%m-%d")
-        is_odd = date_value.day % 2 == 1
-        direction = "Djibouti -> Ali Sabieh" if is_odd else "Ali Sabieh -> Djibouti"
 
         passengers_booked = await db.tickets.count_documents({
             "type": "train",
@@ -641,7 +644,7 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
         upcoming_dates.append({
             "date": date_str,
             "day_name": date_value.strftime("%A"),
-            "direction": direction,
+            "direction": train_heading(date_str),
             "passengers_booked": passengers_booked,
         })
 
@@ -664,8 +667,6 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
             "net_revenue": net_revenue,
         },
         "settings": {
-            "ticket_price": ticket_price,
-            "departure_time": train_settings.get("departure_time", "06:00"),
             "active": train_settings.get("active", True),
             "max_passengers_per_trip": train_settings.get("max_passengers_per_trip"),
         },
@@ -681,10 +682,6 @@ async def update_train_settings(
 ):
     """Update train settings"""
     update_data = {}
-    if settings_data.price is not None:
-        update_data["train.price"] = settings_data.price
-    if settings_data.departure_time is not None:
-        update_data["train.departure_time"] = settings_data.departure_time
     if settings_data.active is not None:
         update_data["train.active"] = settings_data.active
     if settings_data.max_passengers_per_trip is not None:
@@ -698,6 +695,30 @@ async def update_train_settings(
         )
 
     return {"message": "Paramètres train mis à jour", "updated": list(update_data.keys())}
+
+
+@router.get("/train/sections")
+async def get_train_sections(user: dict = Depends(get_train_organizer)):
+    """Hours and fares of every stretch."""
+    settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
+    return {"sections": train_sections((settings or {}).get("train"))}
+
+
+@router.put("/train/sections/{section_id}")
+async def update_train_section(
+    section_id: str,
+    update: TrainSectionUpdate,
+    user: dict = Depends(get_train_organizer),
+):
+    """One stretch at a time, so that a stale screen never overwrites the others."""
+    if section_id not in {section["id"] for section in SECTIONS}:
+        raise HTTPException(status_code=404, detail="Trajet introuvable")
+    await db.settings.update_one(
+        {"type": "transport"},
+        {"$set": {f"train.sections.{section_id}": update.model_dump()}},
+        upsert=True,
+    )
+    return await get_train_sections(user=user)
 
 
 @router.get("/train/bookings")

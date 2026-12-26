@@ -7,6 +7,7 @@ import {
 import FerryCrossings from '../../components/admin/FerryCrossings';
 import CapacityPanel from '../../components/admin/CapacityPanel';
 import VehicleTypesPanel from '../../components/admin/VehicleTypesPanel';
+import TrainSectionsPanel from '../../components/admin/TrainSectionsPanel';
 import FarePanel from '../../components/admin/FarePanel';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -309,7 +310,7 @@ const AdminTransport = () => {
                 </div>
                 <div>
                   <h3 className="text-foreground font-semibold text-lg">Service Train</h3>
-                  <p className="text-muted-foreground text-sm">Djibouti ↔ Ali Sabieh</p>
+                  <p className="text-muted-foreground text-sm">Nagad, Holl-Holl, Ali Sabieh, Dire Dawa</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -325,47 +326,7 @@ const AdminTransport = () => {
             </div>
           </div>
 
-          {/* Train Schedule Info */}
-          <div className="panel p-6 rounded-xl">
-            <h3 className="font-semibold text-lg text-foreground mb-4 flex items-center gap-2">
-              <Clock className="text-warning" size={20} />
-              Horaires & Planning
-            </h3>
-            
-            <div className="grid md:grid-cols-2 gap-6">
-              <div>
-                <Label htmlFor="train_departure">Heure de départ</Label>
-                <div className="flex gap-2 mt-2">
-                  <Input
-                    type="time"
-                    defaultValue={settings.train.departure_time}
-                    className="bg-muted border-border"
-                    id="train_departure"
-                  />
-                  <Button aria-label="Enregistrer" 
-                    onClick={() => {
-                      const val = document.getElementById('train_departure').value;
-                      saveTrainSettings({ departure_time: val });
-                    }}
-                    disabled={saving}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
-                  >
-                    {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-muted">
-                <p className="text-muted-foreground text-sm mb-2">Règles de circulation</p>
-                <ul className="text-foreground text-sm space-y-1">
-                  <li>• <span className="font-semibold text-foreground">Jours impairs :</span> Djibouti → Ali Sabieh</li>
-                  <li>• <span className="font-semibold text-foreground">Jours pairs :</span> Ali Sabieh → Djibouti</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <FarePanel service="train" price={settings.train.price} onSaved={fetchSettings} />
+          <TrainSectionsPanel />
           <CapacityPanel service="train" seats={settings.train.max_passengers_per_trip} onSaved={fetchSettings} />
         </TabsContent>
 
