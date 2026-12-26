@@ -138,7 +138,7 @@ export const verifyOffline = async ({ qrData, manifest, alreadyScannedIds = [] }
     if (!manifest || !manifest.public_key) {
       return {
         ...base, ok: false, status: 'no_manifest',
-        message: 'Manifeste absent : impossible de verifier hors ligne',
+        message: 'Manifeste absent : impossible de vérifier hors ligne',
       };
     }
     const parts = qrData.trim().split('.');
@@ -152,7 +152,7 @@ export const verifyOffline = async ({ qrData, manifest, alreadyScannedIds = [] }
     if (claims.expires && claims.expires < new Date().toISOString().slice(0, 10)) {
       return {
         ...base, ok: false, status: 'expired',
-        message: `Billet expire depuis le ${claims.expires}`,
+        message: `Billet expiré depuis le ${claims.expires}`,
       };
     }
   }
@@ -160,7 +160,7 @@ export const verifyOffline = async ({ qrData, manifest, alreadyScannedIds = [] }
   if (!manifest) {
     return {
       ...base, ok: false, status: 'no_manifest',
-      message: 'Manifeste absent : telechargez-le avant le depart',
+      message: 'Manifeste absent : téléchargez-le avant le départ',
     };
   }
 
@@ -177,18 +177,18 @@ export const verifyOffline = async ({ qrData, manifest, alreadyScannedIds = [] }
   if (alreadyScannedIds.includes(claims.ticketId)) {
     return {
       ...found, ok: false, status: 'already_scanned_here',
-      message: 'Deja scanne sur cet appareil',
+      message: 'Déjà scanné sur cet appareil',
     };
   }
   if (entry.status === 'used') {
     return {
       ...found, ok: false, status: 'already_used',
-      message: 'Billet deja utilise avant le depart',
+      message: 'Billet déjà utilisé avant le départ',
     };
   }
 
   const message = claims.signed
-    ? 'Billet valide (verifie hors ligne)'
-    : 'Billet valide (ancien format, non signe)';
+    ? 'Billet valide (vérifié hors ligne)'
+    : 'Billet valide (ancien format, non signé)';
   return { ...found, ok: true, status: claims.signed ? 'valid' : 'unsigned', message };
 };

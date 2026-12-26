@@ -59,10 +59,10 @@ const AdminScanner = () => {
     <div className="max-w-2xl mx-auto space-y-8">
       {/* Header */}
       <div className="text-center">
-        <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
+        <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
           Scanner de Billets
         </h1>
-        <p className="text-gray-400">
+        <p className="text-muted-foreground">
           Scannez ou entrez l'ID du billet pour le valider
         </p>
       </div>
@@ -79,7 +79,7 @@ const AdminScanner = () => {
             {/* Manual Entry Form */}
             <form onSubmit={handleScan} className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="ticketId" className="text-white">
+                <Label htmlFor="ticketId" className="text-foreground">
                   ID du billet ou code QR
                 </Label>
                 <Input
@@ -91,7 +91,7 @@ const AdminScanner = () => {
                   className="h-14 text-center font-mono"
                   data-testid="ticket-id-input"
                 />
-                <p className="text-xs text-gray-500 text-center">
+                <p className="text-xs text-muted-foreground text-center">
                   Entrez l'ID complet du billet ou le contenu du QR code
                 </p>
               </div>
@@ -99,7 +99,7 @@ const AdminScanner = () => {
               <Button
                 type="submit"
                 disabled={scanning || !ticketId.trim()}
-                className="w-full h-14 text-lg neon-glow"
+                className="w-full h-14 text-lg "
                 data-testid="scan-btn"
               >
                 {scanning ? (
@@ -121,30 +121,30 @@ const AdminScanner = () => {
           <div className="text-center animate-fade-in">
             {result.success ? (
               <>
-                <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-green-500/20 flex items-center justify-center">
-                  <CheckCircle className="text-green-500" size={48} />
+                <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-accent flex items-center justify-center">
+                  <CheckCircle className="text-success" size={48} />
                 </div>
-                <h2 className="font-unbounded font-bold text-2xl text-white mb-2">
+                <h2 className="font-display font-bold text-2xl text-foreground mb-2">
                   Billet Validé !
                 </h2>
-                <p className="text-green-400 font-medium mb-6">{result.message}</p>
+                <p className="text-success font-medium mb-6">{result.message}</p>
                 
                 {result.ticket && (
                   <div className="panel-card p-6 text-left mb-6">
                     <div className="space-y-3">
                       <div>
-                        <p className="text-xs text-gray-500">Événement</p>
-                        <p className="text-white font-semibold">{result.ticket.event_title}</p>
+                        <p className="text-xs text-muted-foreground">Événement</p>
+                        <p className="text-foreground font-semibold">{result.ticket.event_title}</p>
                       </div>
-                      {result.ticket.holder_name && (
+                      {result.ticket.passenger_name && (
                         <div>
-                          <p className="text-xs text-gray-500">Titulaire</p>
-                          <p className="text-white font-semibold">{result.ticket.holder_name}</p>
+                          <p className="text-xs text-muted-foreground">Titulaire</p>
+                          <p className="text-foreground font-semibold">{result.ticket.passenger_name}</p>
                         </div>
                       )}
                       <div>
-                        <p className="text-xs text-gray-500">Statut</p>
-                        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-green-500/20 text-green-400 font-bold text-sm">
+                        <p className="text-xs text-muted-foreground">Statut</p>
+                        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent text-success font-bold text-sm">
                           <CheckCircle size={14} />
                           Validé
                         </span>
@@ -158,7 +158,7 @@ const AdminScanner = () => {
                 <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-accent-pink/20 flex items-center justify-center">
                   <XCircle className="text-accent-pink" size={48} />
                 </div>
-                <h2 className="font-unbounded font-bold text-2xl text-white mb-2">
+                <h2 className="font-display font-bold text-2xl text-foreground mb-2">
                   Validation Échouée
                 </h2>
                 <p className="text-accent-pink font-medium mb-6">{result.message}</p>
@@ -179,11 +179,11 @@ const AdminScanner = () => {
 
       {/* Instructions */}
       <div className="panel-card p-6">
-        <h3 className="font-unbounded font-semibold text-lg text-white mb-4 flex items-center gap-2">
+        <h3 className="font-display font-semibold text-lg text-foreground mb-4 flex items-center gap-2">
           <AlertCircle className="text-primary" size={20} />
           Instructions
         </h3>
-        <ul className="space-y-2 text-gray-400">
+        <ul className="space-y-2 text-muted-foreground">
           <li className="flex items-start gap-2">
             <span className="text-primary font-bold">1.</span>
             Demandez au participant de présenter son QR code

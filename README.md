@@ -28,7 +28,7 @@ Application web moderne de billetterie pour Djibouti, couvrant les evenements, l
 │   │   ├── auth.py          # /api/auth/*
 │   │   ├── events.py        # /api/events/*, /api/promo-codes/*
 │   │   ├── cart.py          # /api/cart/*, /api/checkout
-│   │   ├── tickets.py       # /api/tickets/*, /api/scanner/*
+│   │   ├── tickets.py       # /api/tickets/*, /api/scanner/public-key
 │   │   ├── transport.py     # /api/train/*, /api/ferry/*
 │   │   ├── staff.py         # /api/staff/*, /api/organizer/staff/*
 │   │   ├── organizer.py     # /api/organizer/*

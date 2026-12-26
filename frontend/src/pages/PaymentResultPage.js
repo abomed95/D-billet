@@ -1,171 +1,90 @@
-import { useEffect, useState, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { CheckCircle, XCircle, Loader2, Ticket, ArrowRight, RefreshCw } from 'lucide-react';
-import { Button } from '../components/ui/button';
+import { AlertTriangle, Clock, Loader2, XCircle } from 'lucide-react';
+import Confirmation from '../components/booking/Confirmation';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+import { API_BASE } from '../lib/api';
+import { CONTACT } from '../lib/contact';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const VIEWS = {
+  pending: { icon: Clock, color: 'text-warning', title: 'Paiement en attente', text: "Waafi n'a pas encore confirmé ce paiement. Vos billets seront valides dès sa confirmation. Ne payez pas une deuxième fois." },
+  cancelled: { icon: XCircle, color: 'text-destructive', title: 'Paiement annulé', text: "Le paiement n'a pas été confirmé et les places ont été libérées." },
+  failed: { icon: XCircle, color: 'text-destructive', title: 'Paiement refusé', text: "Waafi n'a pas accepté ce paiement et les places ont été libérées." },
+  unknown: { icon: AlertTriangle, color: 'text-warning', title: 'Nous ne pouvons pas confirmer ce paiement', text: "Si votre compte Waafi a été débité, ne payez pas une deuxième fois : contactez l'assistance avec la référence ci-dessous." },
+};
 
-const formatPrice = (price) =>
-  new Intl.NumberFormat('fr-DJ').format(price || 0) + ' DJF';
-
+/**
+ * The status in the URL comes from a redirect anyone can type, so it is never
+ * believed: only what the API answers for this account decides what is shown.
+ */
 const PaymentResultPage = () => {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const { getAuthHeaders, authState } = useAuth();
-
-  const reference = searchParams.get('ref');
-  const initialStatus = searchParams.get('status') || 'unknown';
-
-  // paid | cancelled | pending | unknown | loading | error
+  const [params] = useSearchParams();
+  const { token, loading: authLoading, getAuthHeaders } = useAuth();
+  const { fetchCart } = useCart();
+  const reference = params.get('ref');
   const [status, setStatus] = useState('loading');
   const [payment, setPayment] = useState(null);
 
-  const loadPayment = useCallback(async () => {
-    if (!reference) {
-      setStatus('error');
+  const check = useCallback(async () => {
+    if (!reference || !token) {
+      setStatus('unknown');
       return;
     }
+    setStatus('loading');
+    const headers = getAuthHeaders();
+    const url = `${API_BASE}/payments/${encodeURIComponent(reference)}`;
     try {
-      // If not yet resolved, ask the backend to (re)verify against WaafiPay.
-      if (initialStatus === 'pending' || initialStatus === 'unknown') {
-        try {
-          await axios.post(
-            `${API}/payments/waafi/verify?reference_id=${encodeURIComponent(reference)}`,
-            {},
-            { headers: getAuthHeaders() }
-          );
-        } catch (_) {
-          /* fall through to fetching the current state */
-        }
+      let { data } = await axios.get(url, { headers });
+      if (data.status === 'pending') {
+        await axios.post(`${API_BASE}/payments/waafi/verify?reference_id=${encodeURIComponent(reference)}`, {}, { headers }).catch(() => undefined);
+        ({ data } = await axios.get(url, { headers }));
       }
-      const { data } = await axios.get(
-        `${API}/payments/${encodeURIComponent(reference)}`,
-        { headers: getAuthHeaders() }
-      );
       setPayment(data);
-      setStatus(data.status || 'unknown');
-    } catch (error) {
-      // Fall back to whatever WaafiPay told us in the redirect.
-      setStatus(['paid', 'cancelled', 'pending'].includes(initialStatus) ? initialStatus : 'error');
+      setStatus(data.status === 'paid' ? 'paid' : VIEWS[data.status] ? data.status : 'unknown');
+      if (data.status === 'paid') fetchCart();
+    } catch {
+      setStatus('unknown');
     }
-  }, [reference, initialStatus, getAuthHeaders]);
+  }, [reference, token, getAuthHeaders, fetchCart]);
 
   useEffect(() => {
-    loadPayment();
+    if (!authLoading) check();
+    // Once per visit: re-checking is the customer's choice, below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authLoading]);
 
-  const isPaid = status === 'paid';
-  const isPending = status === 'pending' || status === 'loading';
-  const paidTickets = (payment?.tickets || []).filter((t) => t.status === 'valid');
-
-  return (
-    <div className="min-h-screen py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        <h1 className="font-unbounded font-bold text-2xl text-white mb-6">
-          {isPaid ? 'Paiement confirmé' : isPending ? 'Vérification du paiement' : 'Paiement non abouti'}
-        </h1>
-
-        {status === 'loading' && (
-          <div className="panel p-12 rounded-xl text-center">
-            <Loader2 className="w-16 h-16 mx-auto text-green-400 animate-spin mb-6" />
-            <p className="text-gray-300">Vérification de votre paiement WaafiPay...</p>
-          </div>
-        )}
-
-        {isPaid && (
-          <div className="space-y-6 animate-fade-in">
-            <div className="panel p-12 rounded-xl text-center">
-              <div className="w-20 h-20 rounded-full bg-green-500/20 mx-auto mb-6 flex items-center justify-center">
-                <CheckCircle className="text-green-500" size={48} />
-              </div>
-              <h2 className="font-unbounded font-bold text-2xl text-white mb-3">Paiement réussi !</h2>
-              <p className="text-gray-400 mb-6">Vos billets ont été générés avec succès</p>
-              {payment?.amount != null && (
-                <div className="panel rounded-2xl p-4 inline-block">
-                  <p className="text-sm text-gray-400">Montant payé</p>
-                  <p className="font-mono font-bold text-2xl text-green-400">{formatPrice(payment.amount)}</p>
-                </div>
-              )}
-            </div>
-
-            {paidTickets.length > 0 && (
-              <div className="panel p-6 rounded-xl">
-                <h3 className="font-unbounded font-semibold text-white mb-4">Vos billets</h3>
-                <div className="space-y-3">
-                  {paidTickets.map((ticket) => (
-                    <button
-                      key={ticket.id}
-                      onClick={() => navigate(`/ticket/${ticket.id}`)}
-                      className="w-full panel p-4 rounded-xl flex items-center justify-between hover:border-green-500/50 transition-colors border border-white/10"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-green-500/20 flex items-center justify-center">
-                          <Ticket className="text-green-400" size={20} />
-                        </div>
-                        <span className="text-white font-medium">{ticket.event_title}</span>
-                      </div>
-                      <span className="text-green-400">Voir →</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <Button
-              onClick={() => navigate('/my-tickets')}
-              className="w-full h-14 text-lg bg-green-500 hover:bg-green-600 text-black gap-2"
-            >
-              <Ticket size={20} /> Voir tous mes billets <ArrowRight size={20} />
-            </Button>
-          </div>
-        )}
-
-        {isPending && status !== 'loading' && (
-          <div className="panel p-12 rounded-xl text-center space-y-6 animate-fade-in">
-            <Loader2 className="w-16 h-16 mx-auto text-yellow-400 animate-spin" />
-            <div>
-              <h2 className="font-unbounded font-bold text-xl text-white mb-2">Paiement en attente</h2>
-              <p className="text-gray-400">
-                Votre paiement n'est pas encore confirmé. Cela peut prendre quelques instants.
-              </p>
-            </div>
-            <Button onClick={loadPayment} className="bg-green-500 hover:bg-green-600 text-black gap-2">
-              <RefreshCw size={18} /> Actualiser
-            </Button>
-          </div>
-        )}
-
-        {(status === 'cancelled' || status === 'error' || status === 'unknown') && !isPending && (
-          <div className="panel p-12 rounded-xl text-center space-y-6 animate-fade-in">
-            <div className="w-20 h-20 rounded-full bg-red-500/20 mx-auto flex items-center justify-center">
-              <XCircle className="text-red-500" size={48} />
-            </div>
-            <div>
-              <h2 className="font-unbounded font-bold text-2xl text-white mb-3">Paiement non abouti</h2>
-              <p className="text-gray-400">
-                Votre paiement a été annulé ou n'a pas pu être confirmé. Aucun montant n'a été débité.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              <Button onClick={() => navigate('/cart')} className="bg-green-500 hover:bg-green-600 text-black">
-                Réessayer le paiement
-              </Button>
-              <Button onClick={() => navigate('/')} variant="outline" className="border-white/20">
-                Retour à l'accueil
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {!authState?.isAuthenticated && (
-          <p className="text-center text-gray-500 text-sm mt-6">
-            Connectez-vous pour retrouver vos billets dans « Mes billets ».
-          </p>
-        )}
+  if (status === 'loading') {
+    return (
+      <div className="container-page flex min-h-[50vh] flex-col items-center justify-center text-center" role="status">
+        <Loader2 size={40} aria-hidden="true" className="animate-spin text-primary" />
+        <h1 className="title-3 mt-5">Vérification du paiement auprès de Waafi…</h1>
       </div>
+    );
+  }
+  if (status === 'paid') {
+    return (
+      <div className="container-page py-10 md:py-14">
+        <Confirmation tickets={(payment.tickets || []).filter((ticket) => ticket.status !== 'cancelled')} amount={payment.amount} reference={payment.reference_id} />
+      </div>
+    );
+  }
+
+  const { icon: Icon, color, title, text } = VIEWS[status];
+  return (
+    <div className="container-page py-12 md:py-16">
+      <section className="surface mx-auto max-w-xl p-7 text-center sm:p-10" data-testid={`payment-${status}`}>
+        <Icon size={52} aria-hidden="true" className={`mx-auto ${color}`} />
+        <h1 className="title-2 mt-5">{title}</h1>
+        <p className="mt-3 leading-7 text-muted-foreground">{text}</p>
+        {reference && <p className="mt-4 break-all text-sm">Référence : <strong>{reference}</strong></p>}
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
+          {['pending', 'unknown'].includes(status) && <button type="button" onClick={check} className="btn btn-primary">Vérifier à nouveau</button>}
+          {['cancelled', 'failed'].includes(status) && <Link to="/" className="btn btn-primary">Recommencer une réservation</Link>}
+          <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">Contacter l'assistance</a>
+        </div>
+      </section>
     </div>
   );
 };

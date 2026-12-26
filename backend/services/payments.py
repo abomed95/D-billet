@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from config import db, APP_URL, WAAFIPAY_CURRENCY
-from .inventory import release_event_seats
+from .inventory import release_departure, release_event_seats
 from services import waafipay
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ async def start_waafi_payment(
         logger.error("WaafiPay initiation failed (source=%s, user=%s): %s", source, user.get("id"), exc)
         raise HTTPException(
             status_code=502,
-            detail="Le paiement WaafiPay est momentanement indisponible. Merci de reessayer dans un instant.",
+            detail="Le paiement WaafiPay est momentanément indisponible. Merci de réessayer dans un instant.",
         ) from exc
 
     now = _now()
@@ -150,9 +150,31 @@ async def pay_with_waafi_wallet(
     except waafipay.WaafiPayError as exc:
         await _rollback_reservation(ticket_ids, vehicle_ids, sold_adjustments)
         logger.error("WaafiPay wallet debit failed (source=%s, user=%s): %s", source, user.get("id"), exc)
+        # A timeout says nothing about the wallet: the customer may well have
+        # typed their PIN. Leave a trace so support can reconcile the debit.
+        now = _now()
+        await db.payments.insert_one({
+            "id": str(uuid.uuid4()),
+            "reference_id": reference_id,
+            "provider": "waafipay",
+            "payment_method": "waafi",
+            "flow": "api_purchase",
+            "user_id": user["id"],
+            "source": source,
+            "amount": amount,
+            "currency": currency,
+            "status": "to_reconcile",
+            "ticket_ids": [],
+            "description": description,
+            "created_at": now,
+            "updated_at": now,
+        })
         raise HTTPException(
             status_code=502,
-            detail="Le paiement WaafiPay est momentanement indisponible. Merci de reessayer dans un instant.",
+            detail=(
+                "Nous n'avons pas reçu la confirmation de Waafi. Si votre compte a été débité, "
+                f"contactez le support avec la référence {reference_id}."
+            ),
         ) from exc
 
     now = _now()
@@ -180,9 +202,9 @@ async def pay_with_waafi_wallet(
         await _rollback_reservation(ticket_ids, vehicle_ids, sold_adjustments)
         payment_doc["status"] = "failed"
         await db.payments.insert_one(payment_doc)
-        message = result.get("message") or "Paiement refuse par WaafiPay"
+        message = result.get("message") or "Paiement refusé par WaafiPay"
         logger.info("WaafiPay wallet debit declined (ref=%s): %s", reference_id, message)
-        raise HTTPException(status_code=402, detail=f"Paiement Waafi refuse: {message}")
+        raise HTTPException(status_code=402, detail=f"Paiement Waafi refusé: {message}")
 
     # Approved: confirm the reserved tickets.
     if ticket_ids:
@@ -225,8 +247,11 @@ async def _rollback_reservation(ticket_ids: list, vehicle_ids: list, sold_adjust
 
 
 async def _release_sold(sold_adjustments: list):
-    """Give reserved event seats back when a payment fails/cancels."""
+    """Give reserved seats back when a payment fails/cancels."""
     for adj in sold_adjustments or []:
+        if "departure" in adj:  # train or ferry
+            await release_departure(adj["departure"], seats=adj["seats"], vehicles=adj["vehicles"])
+            continue
         # Atomic decrement: rewriting the whole ticket_types array here could
         # drop a concurrent checkout's reservation.
         await release_event_seats(
@@ -299,6 +324,14 @@ async def _mark_paid(payment: dict, info: dict) -> dict:
 
 async def _cancel_payment(payment: dict, reason: str) -> dict:
     now = _now()
+    # Claim the payment first: the gateway callback and a manual check can land
+    # together, and seats given back twice would be sold twice.
+    claimed = await db.payments.update_one(
+        {"reference_id": payment["reference_id"], "status": "pending"},
+        {"$set": {"status": "cancelled", "state": reason, "updated_at": now}},
+    )
+    if claimed.matched_count == 0:
+        return await db.payments.find_one({"reference_id": payment["reference_id"]}, {"_id": 0})
     if payment.get("ticket_ids"):
         await db.tickets.update_many(
             {"id": {"$in": payment["ticket_ids"]}},
@@ -310,10 +343,6 @@ async def _cancel_payment(payment: dict, reason: str) -> dict:
             {"$set": {"status": "cancelled", "payment_status": "failed"}},
         )
     await _release_sold(payment.get("sold_adjustments"))
-    await db.payments.update_one(
-        {"reference_id": payment["reference_id"]},
-        {"$set": {"status": "cancelled", "state": reason, "updated_at": now}},
-    )
     payment["status"] = "cancelled"
     logger.info("WaafiPay payment cancelled (ref=%s, reason=%s)", payment["reference_id"], reason)
     return payment

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
-
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+import { API_BASE as API } from '../lib/api';
+import { clearTicketCache } from '../lib/ticketCache';
 
 // Use sessionStorage instead of localStorage for better security
 // Token is cleared when browser tab closes
@@ -35,6 +35,31 @@ const clearStoredToken = () => {
   }
 };
 
+// Name and role only, so the app still knows who is signed in when it opens
+// with no network. The API stays the judge of every permission.
+const USER_KEY = 'dbillet_user';
+
+const rememberUser = (user) => {
+  try {
+    if (user) {
+      const { id, full_name, role } = user;
+      localStorage.setItem(USER_KEY, JSON.stringify({ id, full_name, role }));
+    } else {
+      localStorage.removeItem(USER_KEY);
+    }
+  } catch {
+    /* storage blocked */
+  }
+};
+
+const rememberedUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY));
+  } catch {
+    return null;
+  }
+};
+
 const AuthContext = createContext(null);
 
 export const useAuth = () => {
@@ -57,6 +82,8 @@ export const AuthProvider = ({ children }) => {
       console.error('Logout error:', error);
     }
     clearStoredToken();
+    clearTicketCache();
+    rememberUser(null);
     setToken(null);
     setUser(null);
   }, []);
@@ -74,8 +101,13 @@ export const AuthProvider = ({ children }) => {
       });
       setUser(response.data);
     } catch (error) {
-      console.error('Failed to fetch user:', error);
-      logout();
+      // Only the server can end a session. A dropped connection used to log
+      // the customer out, right when they needed their ticket.
+      if ([401, 403, 404].includes(error.response?.status)) {
+        logout();
+      } else {
+        setUser(rememberedUser());
+      }
     } finally {
       setLoading(false);
     }
@@ -93,6 +125,10 @@ export const AuthProvider = ({ children }) => {
 
     fetchUser();
   }, [fetchUser]);
+
+  useEffect(() => {
+    if (user) rememberUser(user);
+  }, [user]);
 
   const register = useCallback(async (email, password, fullName) => {
     const response = await axios.post(`${API}/auth/register`, {

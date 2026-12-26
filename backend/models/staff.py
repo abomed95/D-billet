@@ -1,7 +1,7 @@
 """
 Pydantic models for staff management
 """
-from pydantic import BaseModel
+from pydantic import Field, BaseModel
 from typing import List, Optional
 
 
@@ -24,10 +24,13 @@ class StaffLogin(BaseModel):
 
 class StaffResponse(BaseModel):
     id: str
-    organizer_id: str
+    # Transport agents created from the admin console belong to no organizer.
+    organizer_id: Optional[str] = None
     username: str
     full_name: str
     assigned_events: List[str] = []
+    # train, ferry or both; None for event staff.
+    transport_type: Optional[str] = None
     active: bool = True
     created_at: str
 
@@ -78,6 +81,7 @@ class TransportStaffCreate(BaseModel):
     username: str
     full_name: str
     role: str = "transport_agent"
+    transport_type: str = Field("both", pattern="^(train|ferry|both)$")
 
 
 class TransportStaffUpdate(BaseModel):

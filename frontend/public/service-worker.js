@@ -1,22 +1,39 @@
 // D-Billet service worker - production-safe caching strategy.
 // Strategy:
-//   * Navigation/HTML  : network-first with offline fallback (always fetch latest UI)
+//   * Navigation/HTML  : network-first; offline, the app shell saved at install
 //   * /api/*           : network-only (never cached)
 //   * Static assets    : cache-first
 //   * Cross-origin     : passthrough (no caching, no interception of POST/PUT/etc.)
-const CACHE_VERSION = 'dbillet-cache-v5';
+const CACHE_VERSION = 'dbillet-cache-v7';
+// One page is kept for every offline navigation, and only ever this one: any
+// page visited last used to overwrite it, error pages included.
+const SHELL = '/index.html';
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
+  SHELL,
   '/manifest.json',
-  '/images/dbillet-logo.png',
   '/images/icon-192.png',
   '/images/dbillet-mark.svg',
+  '/fonts/manrope-latin.woff2',
 ];
+
+// The first visit loads its scripts before this worker exists, so they must be
+// fetched here: without them the saved page is an empty shell. The "account"
+// chunk holds the ticket screens.
+const appFiles = async () => {
+  const response = await fetch('/asset-manifest.json');
+  const { files } = await response.json();
+  return Object.values(files).filter((file) => /\/(main|account)\.[^/]+\.(js|css)$/.test(file));
+};
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => undefined),
+    caches
+      .open(CACHE_VERSION)
+      .then(async (cache) => {
+        await cache.addAll(STATIC_ASSETS);
+        await cache.addAll(await appFiles());
+      })
+      .catch(() => undefined),
   );
   self.skipWaiting();
 });
@@ -49,16 +66,19 @@ self.addEventListener('fetch', (event) => {
   // Never cache the API
   if (url.pathname.startsWith('/api/') || url.pathname === '/api') return;
 
-  // Navigation requests: network-first, fall back to cached index.html for offline
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put('/index.html', copy)).catch(() => undefined);
+          // Keep the shell fresh from the home page alone: its script names
+          // change at every release.
+          if (response.ok && url.pathname === '/') {
+            const copy = response.clone();
+            event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(SHELL, copy)).catch(() => undefined));
+          }
           return response;
         })
-        .catch(() => caches.match('/index.html').then((r) => r || Response.error())),
+        .catch(() => caches.match(SHELL).then((cached) => cached || Response.error())),
     );
     return;
   }

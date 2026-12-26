@@ -1,8 +1,5 @@
 const fs = require("fs/promises");
 const path = require("path");
-// Shared with src/pages/HomePage.js: two copies had already drifted, and this
-// one had lost its accents, which then ended up in the indexed HTML.
-const { testimonials: DEFAULT_TESTIMONIALS } = require("../src/data/fallbacks.json");
 
 const trimTrailingSlash = (value = "") => value.replace(/\/+$/, "");
 const siteUrl = trimTrailingSlash(process.env.REACT_APP_SITE_URL || "https://d-billet.com");
@@ -11,84 +8,54 @@ const apiBase = `${backendUrl}/api`;
 const outputDir = path.join(__dirname, "..", "public", "prerender-data");
 
 
-const DEFAULT_NEWS = [
-  {
-    title: "Billetterie en ligne a Djibouti",
-    excerpt: "D-Billet simplifie la reservation d'evenements, de ferry et de train depuis une seule plateforme.",
-    content: "D-Billet centralise la reservation des billets pour les principaux services de mobilite et de sortie a Djibouti.",
-    image_url: null,
-  },
-];
-
+// Fallbacks for a build that cannot reach the API. They end up in indexed HTML,
+// so they stay short, accented, and true.
 const DEFAULT_TERMS = {
   title: "Conditions d'utilisation",
-  content: `# Conditions d'utilisation
-## 1. Objet
-D-Billet est la plateforme officielle de reservation en ligne pour les evenements, le train et le ferry a Djibouti.
+  content: `## Objet
+D-BILLET permet de réserver en ligne des billets d'événements, de train et de ferry à Djibouti.
 
-## 2. Acces a la plateforme
-L'acces a certains services peut necessiter la creation d'un compte ou l'identification de l'utilisateur. L'utilisateur s'engage a fournir des informations exactes et a jour.
+## Réservation
+Une réservation est valable après confirmation du paiement et émission du billet.
 
-## 3. Reservation et disponibilite
-Les billets, places et traversees sont proposes sous reserve de disponibilite. Une reservation n'est consideree comme valide qu'apres confirmation du paiement et emission du billet.
-
-## 4. Paiement
-Le paiement s'effectue avec les moyens proposes sur la plateforme, notamment Waafi, D-Money et CAC Bank selon le service disponible.
-
-## 5. Billet numerique et QR code
-Chaque billet emis contient les informations essentielles de la reservation ainsi qu'un QR code unique. Le billet doit etre conserve et presente lors du controle ou de l'embarquement.
-
-## 6. Annulation, modification et remboursement
-Les conditions d'annulation, de modification ou de remboursement dependent du service reserve et des regles appliquees par l'organisateur ou l'operateur concerne.
-
-## 7. Support client
-Pour toute question relative a une reservation, un paiement ou un billet, contactez D-Billet a contact@d-billet.com ou au +253 77 69 48 12.`,
+## Contact
+contact@d-billet.com ou +253 77 69 48 12.`,
 };
 
 const DEFAULT_LEGAL_PAGES = {
   mentions: {
     title: "Mentions légales",
-    content: `# Mentions légales
-## Éditeur
-D-Billet exploite une plateforme officielle de billetterie et de réservation en ligne à Djibouti.
+    content: `## Éditeur
+D-BILLET est un service d'AMD Digital, Djibouti-Ville, République de Djibouti.
 
 ## Contact
-Email : contact@d-billet.com
-Téléphone : +253 77 69 48 12
-
-## Responsabilité
-D-Billet met en oeuvre les moyens raisonnables pour assurer la disponibilité du service et la fiabilité des informations publiées.`,
+contact@d-billet.com ou +253 77 69 48 12.`,
   },
   cgv: {
     title: "Conditions générales de vente",
-    content: `# Conditions générales de vente
-## Tarifs
-Les prix sont affichés avant confirmation de la commande.
+    content: `## Prix
+Les prix sont affichés en francs djiboutiens avant la confirmation de la commande.
 
 ## Confirmation
 Le billet est émis une fois le paiement validé.
 
 ## Contrôle
-Le billet et le justificatif d'identité peuvent être demandés lors du contrôle d'accès ou de l'embarquement.`,
+Le billet et une pièce d'identité peuvent être demandés à l'entrée ou à l'embarquement.`,
+  },
+  refund: {
+    title: "Politique de remboursement",
+    content: `## Demander un remboursement
+Contactez l'assistance avec la référence du billet : contact@d-billet.com ou +253 77 69 48 12.`,
   },
   privacy: {
     title: "Politique de confidentialité",
-    content: `# Politique de confidentialité
-## Données collectées
-Les données demandées servent à gérer la réservation, le billet et le support client.
-
-## Finalités
-Les informations collectées permettent de confirmer la commande, sécuriser le paiement et assurer le suivi client.`,
+    content: `## Données collectées
+Les données demandées servent à gérer la réservation, le billet et l'assistance.`,
   },
   support: {
     title: "Support client",
-    content: `# Support client
-## Assistance
-Le support D-Billet accompagne les clients pour les réservations, paiements et billets.
-
-## Coordonnées
-Email : contact@d-billet.com
-Téléphone : +253 77 69 48 12`,
+    content: `## Assistance
+contact@d-billet.com ou +253 77 69 48 12.`,
   },
 };
 
@@ -176,25 +143,18 @@ async function writeJson(relativePath, data) {
 async function main() {
   await fs.rm(outputDir, { recursive: true, force: true });
 
-  const [events, testimonials, news, ferrySchedule, terms, legalMentions, legalCgv, legalPrivacy, legalSupport] =
-    await Promise.all([
-      fetchJson("/events", []),
-      fetchJson("/testimonials", DEFAULT_TESTIMONIALS),
-      fetchJson("/news", DEFAULT_NEWS),
-      fetchJson("/ferry/schedule", DEFAULT_FERRY_SCHEDULE),
-      fetchJson("/terms", DEFAULT_TERMS),
-      fetchJson("/legal/mentions", DEFAULT_LEGAL_PAGES.mentions),
-      fetchJson("/legal/cgv", DEFAULT_LEGAL_PAGES.cgv),
-      fetchJson("/legal/privacy", DEFAULT_LEGAL_PAGES.privacy),
-      fetchJson("/legal/support", DEFAULT_LEGAL_PAGES.support),
-    ]);
+  const [events, testimonials, ferrySchedule, terms] = await Promise.all([
+    fetchJson("/events", []),
+    fetchJson("/testimonials", []),
+    fetchJson("/ferry/schedule", DEFAULT_FERRY_SCHEDULE),
+    fetchJson("/terms", DEFAULT_TERMS),
+  ]);
 
   const normalizedEvents = Array.isArray(events) ? events : [];
 
   await writeJson("home.json", {
     events: normalizedEvents,
-    testimonials: Array.isArray(testimonials) ? testimonials : DEFAULT_TESTIMONIALS,
-    news: Array.isArray(news) ? news : DEFAULT_NEWS,
+    testimonials: Array.isArray(testimonials) ? testimonials : [],
     generated_at: new Date().toISOString(),
   });
 
@@ -208,10 +168,11 @@ async function main() {
   await writeJson("routes.json", normalizedEvents.map((event) => `/events/${event.id}/${event.slug || slugify(event.title)}`));
   await writeJson("ferry-schedule.json", ferrySchedule);
   await writeJson("terms.json", terms);
-  await writeJson("legal-mentions.json", legalMentions);
-  await writeJson("legal-cgv.json", legalCgv);
-  await writeJson("legal-privacy.json", legalPrivacy);
-  await writeJson("legal-support.json", legalSupport);
+  await Promise.all(
+    Object.entries(DEFAULT_LEGAL_PAGES).map(async ([page, fallback]) =>
+      writeJson(`legal-${page}.json`, await fetchJson(`/legal/${page}`, fallback))
+    )
+  );
 
   console.log(`[prerender] prepared ${normalizedEvents.length} event pages`);
 }

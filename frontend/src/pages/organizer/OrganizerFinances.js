@@ -22,21 +22,21 @@ const PAYMENT_METHODS = [
     name: 'D-Money',
     icon: '/images/dmoney-logo.png',
     placeholder: 'Numéro D-Money (ex: +25377123456)',
-    color: 'bg-green-500/20 border-green-500/50'
+    color: 'bg-accent border-primary/50'
   },
   {
     id: 'waafi',
     name: 'Waafi',
     icon: '/images/waafi-logo.png',
     placeholder: 'Numéro Waafi (ex: +25377123456)',
-    color: 'bg-orange-500/20 border-orange-500/50'
+    color: 'bg-warning/10 border-warning/30'
   },
   {
     id: 'bank_transfer',
     name: 'Virement Bancaire',
     icon: null,
     placeholder: 'IBAN ou numéro de compte',
-    color: 'bg-blue-500/20 border-blue-500/50'
+    color: 'bg-accent border-primary/30'
   }
 ];
 
@@ -102,28 +102,28 @@ const OrganizerFinances = () => {
     switch (status) {
       case 'completed':
         return (
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-green-500/20 text-green-400 text-xs">
+          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-accent text-success text-xs">
             <CheckCircle size={12} />
             Complété
           </span>
         );
       case 'pending':
         return (
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-yellow-500/20 text-yellow-400 text-xs">
+          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-warning/10 text-warning text-xs">
             <Clock size={12} />
             En attente
           </span>
         );
       case 'processing':
         return (
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs">
+          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-accent text-primary text-xs">
             <Loader2 size={12} className="animate-spin" />
             En cours
           </span>
         );
       case 'rejected':
         return (
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-red-500/20 text-red-400 text-xs">
+          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-destructive/10 text-destructive text-xs">
             <XCircle size={12} />
             Rejeté
           </span>
@@ -140,7 +140,7 @@ const OrganizerFinances = () => {
       case 'waafi':
         return <img src="/images/waafi-logo.png" alt="Waafi" className="w-6 h-6 object-contain" />;
       case 'bank_transfer':
-        return <Building2 size={18} className="text-blue-400" />;
+        return <Building2 size={18} className="text-primary" />;
       default:
         return <CreditCard size={18} />;
     }
@@ -168,13 +168,13 @@ const OrganizerFinances = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl text-white">Finances & Retraits</h1>
-          <p className="text-gray-400">Gérez vos revenus et demandes de retrait</p>
+          <h1 className="font-display font-bold text-2xl text-foreground">Finances</h1>
+          <p className="text-muted-foreground">Gérez vos revenus et demandes de retrait</p>
         </div>
         <Button 
           onClick={() => setIsModalOpen(true)}
-          disabled={finances.available_balance < 1000}
-          className="bg-green-500 hover:bg-green-600 text-black gap-2"
+          disabled={finances.available_balance < finances.min_withdrawal}
+          className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
           data-testid="request-withdrawal-btn"
         >
           <ArrowUpRight size={18} />
@@ -186,44 +186,44 @@ const OrganizerFinances = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="panel p-5 rounded-xl">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl bg-green-500/20 flex items-center justify-center">
-              <DollarSign className="text-green-400" size={20} />
+            <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center">
+              <DollarSign className="text-success" size={20} />
             </div>
           </div>
-          <p className="text-gray-400 text-sm">Revenus Totaux</p>
-          <p className="font-mono font-bold text-xl text-white">{formatPrice(finances.total_revenue)}</p>
+          <p className="text-muted-foreground text-sm">Encaissé</p>
+          <p className="font-mono font-bold text-xl text-foreground">{formatPrice(finances.total_revenue)}</p>
         </div>
 
         <div className="panel p-5 rounded-xl">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl bg-yellow-500/20 flex items-center justify-center">
-              <span className="text-yellow-400 font-bold text-sm">8%</span>
+            <div className="w-10 h-10 rounded-xl bg-warning/10 flex items-center justify-center">
+              <span className="text-warning font-bold text-sm">{finances.commission_rate} %</span>
             </div>
           </div>
-          <p className="text-gray-400 text-sm">Commission D-Billet</p>
-          <p className="font-mono font-bold text-xl text-yellow-400">-{formatPrice(finances.commission)}</p>
+          <p className="text-muted-foreground text-sm">Commission D-Billet</p>
+          <p className="font-mono font-bold text-xl text-warning">-{formatPrice(finances.commission)}</p>
         </div>
 
         <div className="panel p-5 rounded-xl">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center">
-              <ArrowUpRight className="text-cyan-400" size={20} />
+            <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center">
+              <ArrowUpRight className="text-primary" size={20} />
             </div>
           </div>
-          <p className="text-gray-400 text-sm">Déjà Retiré</p>
-          <p className="font-mono font-bold text-xl text-white">{formatPrice(finances.total_withdrawn)}</p>
+          <p className="text-muted-foreground text-sm">Déjà retiré</p>
+          <p className="font-mono font-bold text-xl text-foreground">{formatPrice(finances.total_withdrawn)}</p>
         </div>
 
-        <div className="panel p-5 rounded-xl border-2 border-green-500/50">
+        <div className="panel p-5 rounded-xl border-2 border-primary/50">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl bg-green-500/20 flex items-center justify-center">
-              <Wallet className="text-green-400" size={20} />
+            <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center">
+              <Wallet className="text-success" size={20} />
             </div>
           </div>
-          <p className="text-gray-400 text-sm">Solde Disponible</p>
-          <p className="font-mono font-bold text-2xl text-green-400">{formatPrice(finances.available_balance)}</p>
+          <p className="text-muted-foreground text-sm">Solde disponible</p>
+          <p className="font-mono font-bold text-2xl text-success">{formatPrice(finances.available_balance)}</p>
           {finances.pending_withdrawals > 0 && (
-            <p className="text-yellow-400 text-xs mt-1">
+            <p className="text-warning text-xs mt-1">
               ({formatPrice(finances.pending_withdrawals)} en attente)
             </p>
           )}
@@ -232,8 +232,8 @@ const OrganizerFinances = () => {
 
       {/* Withdrawal History */}
       <div className="panel p-6 rounded-xl">
-        <h3 className="font-unbounded font-semibold text-lg text-white mb-6">
-          Historique des Retraits
+        <h3 className="font-display font-semibold text-lg text-foreground mb-6">
+          Retraits
         </h3>
 
         {finances.withdrawals?.length > 0 ? (
@@ -241,15 +241,15 @@ const OrganizerFinances = () => {
             {finances.withdrawals.map((withdrawal) => (
               <div 
                 key={withdrawal.id} 
-                className="flex items-center justify-between p-4 rounded-xl bg-white/5"
+                className="flex items-center justify-between p-4 rounded-xl bg-muted"
               >
                 <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
                     {getPaymentMethodIcon(withdrawal.payment_method)}
                   </div>
                   <div>
-                    <p className="text-white font-medium">{formatPrice(withdrawal.amount)}</p>
-                    <p className="text-gray-500 text-sm">
+                    <p className="text-foreground font-medium">{formatPrice(withdrawal.amount)}</p>
+                    <p className="text-muted-foreground text-sm">
                       {withdrawal.account_info} • {new Date(withdrawal.created_at).toLocaleDateString('fr-FR')}
                     </p>
                   </div>
@@ -259,7 +259,7 @@ const OrganizerFinances = () => {
             ))}
           </div>
         ) : (
-          <div className="text-center py-12 text-gray-500">
+          <div className="text-center py-12 text-muted-foreground">
             <Wallet className="mx-auto mb-4 opacity-50" size={48} />
             <p>Aucun retrait effectué</p>
             <p className="text-sm mt-1">Vos demandes de retrait apparaîtront ici</p>
@@ -268,12 +268,13 @@ const OrganizerFinances = () => {
       </div>
 
       {/* Info Box */}
-      <div className="panel p-4 rounded-xl border border-green-500/30">
-        <h4 className="text-green-400 font-semibold mb-2">Informations sur les retraits</h4>
-        <ul className="text-gray-400 text-sm space-y-1">
-          <li>• Retrait minimum: <span className="text-white">1 000 DJF</span></li>
-          <li>• Délai de traitement: <span className="text-white">24-48h ouvrées</span></li>
-          <li>• Commission D-Billet: <span className="text-yellow-400">8%</span> sur chaque vente</li>
+      <div className="panel p-4 rounded-xl border border-primary/30">
+        <h4 className="text-success font-semibold mb-2">Informations sur les retraits</h4>
+        <ul className="text-muted-foreground text-sm space-y-1">
+          <li>• Retrait minimum: <span className="text-foreground">{formatPrice(finances.min_withdrawal)}</span></li>
+          <li>• Chaque demande est vérifiée par un administrateur avant le virement.</li>
+          <li>• Le solde compte les paiements confirmés, après déduction des codes promo.</li>
+          <li>• Commission D-Billet: <span className="text-foreground">{finances.commission_rate} %</span> sur chaque vente</li>
           <li>• Modes de paiement: D-Money, Waafi, Virement bancaire</li>
         </ul>
       </div>
@@ -282,14 +283,14 @@ const OrganizerFinances = () => {
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-unbounded">Demander un retrait</DialogTitle>
+            <DialogTitle className="font-display">Demander un retrait</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleWithdrawal} className="space-y-6 mt-4">
             {/* Available Balance Display */}
-            <div className="p-4 rounded-xl bg-green-500/10 border border-green-500/30">
-              <p className="text-gray-400 text-sm">Solde disponible</p>
-              <p className="font-mono font-bold text-2xl text-green-400">
+            <div className="p-4 rounded-xl bg-accent border border-primary/30">
+              <p className="text-muted-foreground text-sm">Solde disponible</p>
+              <p className="font-mono font-bold text-2xl text-success">
                 {formatPrice(finances.available_balance)}
               </p>
             </div>
@@ -306,7 +307,7 @@ const OrganizerFinances = () => {
                 max={finances.available_balance}
                 required
               />
-              <p className="text-xs text-gray-500 mt-1">Minimum: 1 000 DJF</p>
+              <p className="text-xs text-muted-foreground mt-1">Minimum: 1 000 DJF</p>
             </div>
 
             {/* Payment Method Selection */}
@@ -319,16 +320,16 @@ const OrganizerFinances = () => {
                     type="button"
                     onClick={() => setWithdrawalForm({ ...withdrawalForm, payment_method: method.id })}
                     className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2
-                      ${withdrawalForm.payment_method === method.id 
+ ${withdrawalForm.payment_method === method.id 
                         ? method.color 
-                        : 'border-white/10 bg-white/5 hover:border-white/20'}`}
+                        : 'border-border bg-muted hover:border-border'}`}
                   >
                     {method.icon ? (
                       <img src={method.icon} alt={method.name} className="w-8 h-8 object-contain" />
                     ) : (
-                      <Building2 size={24} className="text-blue-400" />
+                      <Building2 size={24} className="text-primary" />
                     )}
-                    <span className="text-xs text-white">{method.name}</span>
+                    <span className="text-xs text-foreground">{method.name}</span>
                   </button>
                 ))}
               </div>
@@ -351,18 +352,18 @@ const OrganizerFinances = () => {
 
             {/* Summary */}
             {withdrawalForm.amount && (
-              <div className="p-4 rounded-xl bg-white/5 space-y-2 text-sm">
+              <div className="p-4 rounded-xl bg-muted space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-gray-400">Montant demandé</span>
-                  <span className="text-white font-mono">{formatPrice(parseInt(withdrawalForm.amount) || 0)}</span>
+                  <span className="text-muted-foreground">Montant demandé</span>
+                  <span className="text-foreground font-mono">{formatPrice(parseInt(withdrawalForm.amount) || 0)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-400">Mode de paiement</span>
-                  <span className="text-white">{selectedMethod?.name}</span>
+                  <span className="text-muted-foreground">Mode de paiement</span>
+                  <span className="text-foreground">{selectedMethod?.name}</span>
                 </div>
-                <div className="flex justify-between border-t border-white/10 pt-2 mt-2">
-                  <span className="text-gray-400">Délai estimé</span>
-                  <span className="text-green-400">24-48h</span>
+                <div className="flex justify-between border-t border-border pt-2 mt-2">
+                  <span className="text-muted-foreground">Délai estimé</span>
+                  <span className="text-success">24-48h</span>
                 </div>
               </div>
             )}
@@ -374,7 +375,7 @@ const OrganizerFinances = () => {
               <Button 
                 type="submit" 
                 disabled={submitting || !withdrawalForm.amount || !withdrawalForm.account_info}
-                className="bg-green-500 hover:bg-green-600 text-black"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {submitting ? <Loader2 className="animate-spin" size={20} /> : 'Confirmer'}
               </Button>

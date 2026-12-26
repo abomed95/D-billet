@@ -10,5 +10,9 @@ Disallow: /my-tickets
 Disallow: /ticket
 Disallow: /auth
 Disallow: /scan
+Disallow: /compte
+Disallow: /controle
+Disallow: /payment
+Disallow: /transport-organizer
 
 Sitemap: https://d-billet.com/sitemap.xml

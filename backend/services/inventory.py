@@ -1,5 +1,5 @@
 """
-Atomic seat inventory for event ticket types.
+Atomic seat inventory for event ticket types, train and ferry departures.
 
 The checkout used to read the stock, decide in Python, then write the whole
 `ticket_types` array back with `$set`. Two simultaneous purchases could both
@@ -112,3 +112,100 @@ async def release_event_seats(event_id: str, ticket_type_id: str, quantity: int)
         {"id": event_id, f"ticket_types.{index}.id": ticket_type_id},
         {"$set": {sold_field: 0}},
     )
+
+
+# ---------- train and ferry departures ----------
+#
+# One document per departure in `db.departures`, keyed by `_id` so that MongoDB
+# itself guarantees there is only one, whatever the state of the indexes:
+#     {"_id": "ferry:2026-12-22:tadjoura:aller", "seats": 12, "vehicles": 3}
+
+def departure_key(service: str, date: str, destination: str = "", direction: str = "") -> str:
+    """The train makes one trip a day; a ferry trip also has a route and a direction."""
+    if service == "train":
+        return f"train:{date}"
+    return f"{service}:{date}:{destination.strip().lower()}:{direction}"
+
+
+async def _count_booked(service: str, date: str) -> dict:
+    """Seats and vehicles per departure, from the bookings themselves."""
+    usage = {}
+
+    def add(key, seats, vehicles):
+        entry = usage.setdefault(key, {"seats": 0, "vehicles": 0})
+        entry["seats"] += seats
+        entry["vehicles"] += vehicles
+
+    active = {"$ne": "cancelled"}
+    tickets = await db.tickets.find(
+        {"type": service, "event_date": date, "status": active},
+        {"_id": 0, "destination": 1, "trip_type": 1},
+    ).to_list(None)
+    for ticket in tickets:
+        key = departure_key(service, date, ticket.get("destination") or "", ticket.get("trip_type") or "")
+        add(key, 1, 0)
+
+    if service == "ferry":
+        vehicles = await db.ferry_vehicles.find(
+            {"date": date, "status": active},
+            {"_id": 0, "destination": 1, "trip_type": 1, "passenger_names": 1},
+        ).to_list(None)
+        for vehicle in vehicles:
+            key = departure_key(service, date, vehicle.get("destination") or "", vehicle.get("trip_type") or "")
+            add(key, len(vehicle.get("passenger_names") or []), 1)
+    return usage
+
+
+async def departure_usage(service: str, date: str) -> dict:
+    """{departure key: {"seats", "vehicles"}} for one day. Read only."""
+    usage = await _count_booked(service, date)
+    counters = await db.departures.find({"service": service, "date": date}).to_list(None)
+    for counter in counters:
+        usage[counter["_id"]] = {"seats": counter["seats"], "vehicles": counter["vehicles"]}
+    return usage
+
+
+async def _ensure_departure(key: str, service: str, date: str) -> None:
+    """Create the counter on first use, counting what was sold before it existed."""
+    if await db.departures.find_one({"_id": key}):
+        return
+    booked = (await _count_booked(service, date)).get(key, {"seats": 0, "vehicles": 0})
+    try:
+        await db.departures.insert_one({"_id": key, "service": service, "date": date, **booked})
+    except Exception:
+        # Someone else created it first (duplicate `_id`): theirs is the one to
+        # use, and may already hold their seats. Anything else is a real error.
+        if not await db.departures.find_one({"_id": key}):
+            raise
+
+
+async def reserve_departure(
+    key: str, service: str, date: str, *,
+    seats: int, vehicles: int = 0,
+    max_seats: int | None, max_vehicles: int | None = None,
+) -> bool:
+    """
+    Take seats and vehicle spaces together, or nothing at all.
+
+    A limit of None means "not configured": the booking is still counted, so a
+    limit set later applies to what was already sold.
+    """
+    await _ensure_departure(key, service, date)
+    query = {"_id": key}
+    if max_seats is not None:
+        query["seats"] = {"$lte": max_seats - seats}
+    if max_vehicles is not None and vehicles:
+        query["vehicles"] = {"$lte": max_vehicles - vehicles}
+    result = await db.departures.update_one(query, {"$inc": {"seats": seats, "vehicles": vehicles}})
+    return result.matched_count == 1
+
+
+async def release_departure(key: str, *, seats: int, vehicles: int = 0) -> None:
+    """Give seats and vehicle spaces back after a failed or cancelled payment."""
+    result = await db.departures.update_one(
+        {"_id": key, "seats": {"$gte": seats}, "vehicles": {"$gte": vehicles}},
+        {"$inc": {"seats": -seats, "vehicles": -vehicles}},
+    )
+    if result.matched_count == 0:
+        # Keeping a few seats blocked is safer than overselling a boat.
+        logger.warning("Could not release %s seats and %s vehicles on %s", seats, vehicles, key)

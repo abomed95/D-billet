@@ -119,7 +119,7 @@ async def _post(payload: dict, timeout: int = None) -> dict:
         raise WaafiPayError(f"WaafiPay injoignable: {exc}") from exc
     except ValueError as exc:  # invalid JSON
         logger.error("WaafiPay returned a non-JSON response: %s", exc)
-        raise WaafiPayError("Reponse WaafiPay invalide") from exc
+        raise WaafiPayError("Réponse WaafiPay invalide") from exc
 
 
 def _base_params() -> dict:
@@ -148,7 +148,7 @@ async def create_hpp_purchase(
     Raises WaafiPayError on failure.
     """
     if not is_configured():
-        raise WaafiPayNotConfigured("Les identifiants WaafiPay ne sont pas configures")
+        raise WaafiPayNotConfigured("Les identifiants WaafiPay ne sont pas configurés")
 
     service_params = _base_params()
     service_params.update(
@@ -193,12 +193,12 @@ async def create_hpp_purchase(
     )
 
     if response_code != SUCCESS_RESPONSE_CODE or not hpp_url:
-        message = data.get("responseMsg") or data.get("errorCode") or "Echec de creation du paiement"
+        message = data.get("responseMsg") or data.get("errorCode") or "Échec de création du paiement"
         logger.error(
             "WaafiPay HPP_PURCHASE rejected (ref=%s, code=%s): %s",
             reference_id, response_code, message,
         )
-        raise WaafiPayError(f"WaafiPay a refuse la creation du paiement: {message}")
+        raise WaafiPayError(f"WaafiPay a refusé la création du paiement: {message}")
 
     return {
         "hpp_url": hpp_url,
@@ -216,7 +216,7 @@ async def get_transaction_info(reference_id: str) -> dict:
     Raises WaafiPayError on transport failure.
     """
     if not is_configured():
-        raise WaafiPayNotConfigured("Les identifiants WaafiPay ne sont pas configures")
+        raise WaafiPayNotConfigured("Les identifiants WaafiPay ne sont pas configurés")
 
     payload = {
         "schemaVersion": SCHEMA_VERSION,
@@ -266,7 +266,7 @@ async def api_purchase(
     Raises WaafiPayError on transport failure.
     """
     if not is_api_configured():
-        raise WaafiPayNotConfigured("Les identifiants API WaafiPay ne sont pas configures")
+        raise WaafiPayNotConfigured("Les identifiants API WaafiPay ne sont pas configurés")
 
     msisdn = normalize_msisdn(account_no)
     payload = {

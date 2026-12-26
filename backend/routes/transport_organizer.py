@@ -6,10 +6,11 @@ from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from config import db
-from services import generate_staff_password, get_current_user, hash_password
+from services.train_schedule import SECTIONS, train_heading, train_on_sale, train_sections
+from services import generate_staff_password, get_current_user, hash_password, staff_username_taken
 
 router = APIRouter(prefix="/transport-organizer", tags=["Transport Organizer"])
 
@@ -21,21 +22,29 @@ VALID_PROMO_TYPES = {"percentage", "fixed"}
 # ============== MODELS ==============
 
 class VehiclePriceUpdate(BaseModel):
-    vehicle_type: str
-    price: int
+    vehicle_type: str = Field(min_length=1, max_length=60)
+    price: int = Field(ge=0)
+    # Given for a type that does not exist yet: it is then created.
+    name: Optional[str] = Field(None, max_length=60)
 
 
 class TransportSettings(BaseModel):
     passenger_price: Optional[int] = None
     child_free_age: Optional[int] = None
-    max_passengers_per_trip: Optional[int] = None
-    max_vehicles_per_trip: Optional[int] = None
+    max_passengers_per_trip: Optional[int] = Field(None, ge=1)
+    max_vehicles_per_trip: Optional[int] = Field(None, ge=0)
 
 
 class TrainSettingsUpdate(BaseModel):
-    price: Optional[int] = None
-    departure_time: Optional[str] = None
     active: Optional[bool] = None
+    max_passengers_per_trip: Optional[int] = Field(None, ge=1)
+
+
+class TrainSectionUpdate(BaseModel):
+    price: int = Field(ge=1)
+    departure_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    arrival_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    active: bool = True
 
 
 class TransportAnnouncementCreate(BaseModel):
@@ -121,21 +130,21 @@ class TransportPromoCodeUpdate(BaseModel):
 async def get_ferry_organizer(user: dict = Depends(get_current_user)):
     """Check if user is ferry organizer or admin"""
     if user.get("role") not in ["ferry_organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur ferry requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur ferry requis")
     return user
 
 
 async def get_train_organizer(user: dict = Depends(get_current_user)):
     """Check if user is train organizer or admin"""
     if user.get("role") not in ["train_organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur train requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur train requis")
     return user
 
 
 async def get_transport_organizer(user: dict = Depends(get_current_user)):
     """Check if user is any transport organizer or admin"""
     if user.get("role") not in ["ferry_organizer", "train_organizer", "admin"]:
-        raise HTTPException(status_code=403, detail="Acces organisateur transport requis")
+        raise HTTPException(status_code=403, detail="Accès organisateur transport requis")
     return user
 
 
@@ -159,9 +168,9 @@ def _transport_type_from_user(user: dict, requested_transport_type: str) -> str:
     if role == "admin":
         return transport_type
     if role == "ferry_organizer" and transport_type != "ferry":
-        raise HTTPException(status_code=403, detail="Acces ferry requis")
+        raise HTTPException(status_code=403, detail="Accès ferry requis")
     if role == "train_organizer" and transport_type != "train":
-        raise HTTPException(status_code=403, detail="Acces train requis")
+        raise HTTPException(status_code=403, detail="Accès train requis")
     return transport_type
 
 
@@ -178,7 +187,7 @@ async def _ensure_agency_access(agency_id: str, user: dict, transport_type: str)
         {"_id": 0},
     )
     if not agency:
-        raise HTTPException(status_code=404, detail="Agence non trouvee")
+        raise HTTPException(status_code=404, detail="Agence non trouvée")
     return agency
 
 
@@ -188,7 +197,7 @@ async def _ensure_staff_access(staff_id: str, user: dict, transport_type: str):
         {"_id": 0, "password_hash": 0},
     )
     if not staff:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
     return staff
 
 
@@ -319,6 +328,16 @@ async def _build_transport_performance(user: dict, transport_type: str):
 
 # ============== FERRY ORGANIZER DASHBOARD ==============
 
+# A seat held by an unpaid order, or given back, is not a sale: it brings no
+# revenue and bears no commission.
+SOLD = {"status": {"$in": ["valid", "used"]}}
+
+
+def _sold_total(bookings: list) -> int:
+    return sum(int(booking.get("price") or 0) for booking in bookings
+               if booking.get("status") in SOLD["status"]["$in"])
+
+
 @router.get("/ferry/dashboard")
 async def get_ferry_dashboard(user: dict = Depends(get_ferry_organizer)):
     """Get ferry organizer dashboard with stats and settings"""
@@ -330,28 +349,32 @@ async def get_ferry_dashboard(user: dict = Depends(get_ferry_organizer)):
 
     today_tickets = await db.tickets.count_documents({
         "type": "ferry",
+        **SOLD,
         "created_at": {"$gte": today.isoformat(), "$lt": tomorrow.isoformat()},
     })
     today_vehicles = await db.ferry_vehicles.count_documents({
+        **SOLD,
         "created_at": {"$gte": today.isoformat(), "$lt": tomorrow.isoformat()},
     })
 
     week_start = today - timedelta(days=today.weekday())
     week_tickets = await db.tickets.count_documents({
         "type": "ferry",
+        **SOLD,
         "created_at": {"$gte": week_start.isoformat()},
     })
     week_vehicles = await db.ferry_vehicles.count_documents({
+        **SOLD,
         "created_at": {"$gte": week_start.isoformat()},
     })
 
     passenger_price = ferry_settings.get("passenger_price", 1100)
     commission_rate = ferry_settings.get("commission_rate", 10)
 
-    all_tickets = await db.tickets.find({"type": "ferry"}, {"_id": 0, "price": 1}).to_list(10000)
+    all_tickets = await db.tickets.find({"type": "ferry", **SOLD}, {"_id": 0, "price": 1}).to_list(10000)
     total_passenger_revenue = sum(int(ticket.get("price", 0) or 0) for ticket in all_tickets)
 
-    all_vehicles = await db.ferry_vehicles.find({}, {"_id": 0, "price": 1}).to_list(10000)
+    all_vehicles = await db.ferry_vehicles.find(SOLD, {"_id": 0, "price": 1}).to_list(10000)
     total_vehicle_revenue = sum(int(vehicle.get("price", 0) or 0) for vehicle in all_vehicles)
     total_revenue = total_passenger_revenue + total_vehicle_revenue
 
@@ -439,11 +462,8 @@ async def update_ferry_vehicle_prices(
     prices: list[VehiclePriceUpdate],
     user: dict = Depends(get_ferry_organizer),
 ):
-    """Update vehicle prices"""
-    settings = await db.settings.find_one({"type": "transport"})
-    if not settings:
-        raise HTTPException(status_code=404, detail="Parametres transport non trouves")
-
+    """Update vehicle prices and add new vehicle types. Price 0 stops the sale."""
+    settings = await db.settings.find_one({"type": "transport"}) or {}
     vehicle_types = settings.get("ferry", {}).get("vehicle_types", [])
     updated_count = 0
     for price_update in prices:
@@ -452,14 +472,21 @@ async def update_ferry_vehicle_prices(
                 vehicle_type["price"] = price_update.price
                 updated_count += 1
                 break
+        else:
+            name = (price_update.name or "").strip()
+            if name:
+                vehicle_types.append(
+                    {"type": price_update.vehicle_type, "name": name, "price": price_update.price})
+                updated_count += 1
 
     await db.settings.update_one(
         {"type": "transport"},
         {"$set": {"ferry.vehicle_types": vehicle_types}},
+        upsert=True,
     )
 
     return {
-        "message": f"{updated_count} prix de vehicules mis a jour",
+        "message": f"{updated_count} prix de véhicules mis à jour",
         "vehicle_types": vehicle_types,
     }
 
@@ -487,7 +514,7 @@ async def update_ferry_settings(
             upsert=True,
         )
 
-    return {"message": "Parametres ferry mis a jour", "updated": list(update_data.keys())}
+    return {"message": "Paramètres ferry mis à jour", "updated": list(update_data.keys())}
 
 
 @router.get("/ferry/bookings")
@@ -519,7 +546,7 @@ async def get_ferry_bookings(
         "vehicles": vehicles,
         "total_passengers": len(tickets),
         "total_vehicles": len(vehicles),
-        "total_revenue": sum(int(ticket.get("price", 0) or 0) for ticket in tickets) + sum(int(vehicle.get("price", 0) or 0) for vehicle in vehicles),
+        "total_revenue": _sold_total(tickets + vehicles),
     }
 
 
@@ -587,17 +614,18 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
 
     today_tickets = await db.tickets.count_documents({
         "type": "train",
+        **SOLD,
         "created_at": {"$gte": today.isoformat(), "$lt": tomorrow.isoformat()},
     })
     week_start = today - timedelta(days=today.weekday())
     week_tickets = await db.tickets.count_documents({
         "type": "train",
+        **SOLD,
         "created_at": {"$gte": week_start.isoformat()},
     })
 
-    ticket_price = train_settings.get("price", 500)
     commission_rate = train_settings.get("commission_rate", 10)
-    all_tickets = await db.tickets.find({"type": "train"}, {"_id": 0, "price": 1}).to_list(10000)
+    all_tickets = await db.tickets.find({"type": "train", **SOLD}, {"_id": 0, "price": 1}).to_list(10000)
 
     total_revenue = sum(int(ticket.get("price", 0) or 0) for ticket in all_tickets)
     commission = int(total_revenue * commission_rate / 100)
@@ -607,8 +635,6 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
     for i in range(7):
         date_value = today + timedelta(days=i)
         date_str = date_value.strftime("%Y-%m-%d")
-        is_odd = date_value.day % 2 == 1
-        direction = "Djibouti -> Ali Sabieh" if is_odd else "Ali Sabieh -> Djibouti"
 
         passengers_booked = await db.tickets.count_documents({
             "type": "train",
@@ -618,7 +644,7 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
         upcoming_dates.append({
             "date": date_str,
             "day_name": date_value.strftime("%A"),
-            "direction": direction,
+            "direction": train_heading(date_str),
             "passengers_booked": passengers_booked,
         })
 
@@ -641,9 +667,8 @@ async def get_train_dashboard(user: dict = Depends(get_train_organizer)):
             "net_revenue": net_revenue,
         },
         "settings": {
-            "ticket_price": ticket_price,
-            "departure_time": train_settings.get("departure_time", "06:00"),
-            "active": train_settings.get("active", True),
+            "active": train_on_sale(train_settings),
+            "max_passengers_per_trip": train_settings.get("max_passengers_per_trip"),
         },
         "operations": await _compute_operations_summary(user, "train"),
         "upcoming_trips": upcoming_dates,
@@ -657,12 +682,10 @@ async def update_train_settings(
 ):
     """Update train settings"""
     update_data = {}
-    if settings_data.price is not None:
-        update_data["train.price"] = settings_data.price
-    if settings_data.departure_time is not None:
-        update_data["train.departure_time"] = settings_data.departure_time
     if settings_data.active is not None:
-        update_data["train.active"] = settings_data.active
+        update_data["train.sales_open"] = settings_data.active
+    if settings_data.max_passengers_per_trip is not None:
+        update_data["train.max_passengers_per_trip"] = settings_data.max_passengers_per_trip
 
     if update_data:
         await db.settings.update_one(
@@ -671,7 +694,31 @@ async def update_train_settings(
             upsert=True,
         )
 
-    return {"message": "Parametres train mis a jour", "updated": list(update_data.keys())}
+    return {"message": "Paramètres train mis à jour", "updated": list(update_data.keys())}
+
+
+@router.get("/train/sections")
+async def get_train_sections(user: dict = Depends(get_train_organizer)):
+    """Hours and fares of every stretch."""
+    settings = await db.settings.find_one({"type": "transport"}, {"_id": 0})
+    return {"sections": train_sections((settings or {}).get("train"))}
+
+
+@router.put("/train/sections/{section_id}")
+async def update_train_section(
+    section_id: str,
+    update: TrainSectionUpdate,
+    user: dict = Depends(get_train_organizer),
+):
+    """One stretch at a time, so that a stale screen never overwrites the others."""
+    if section_id not in {section["id"] for section in SECTIONS}:
+        raise HTTPException(status_code=404, detail="Trajet introuvable")
+    await db.settings.update_one(
+        {"type": "transport"},
+        {"$set": {f"train.sections.{section_id}": update.model_dump()}},
+        upsert=True,
+    )
+    return await get_train_sections(user=user)
 
 
 @router.get("/train/bookings")
@@ -689,7 +736,7 @@ async def get_train_bookings(
     return {
         "bookings": tickets,
         "total": len(tickets),
-        "total_revenue": sum(int(ticket.get("price", 0) or 0) for ticket in tickets),
+        "total_revenue": _sold_total(tickets),
     }
 
 
@@ -752,7 +799,7 @@ async def update_transport_announcement(
         {"_id": 0},
     )
     if not existing:
-        raise HTTPException(status_code=404, detail="Annonce non trouvee")
+        raise HTTPException(status_code=404, detail="Annonce non trouvée")
 
     update_data = {}
     for field, value in data.model_dump().items():
@@ -785,8 +832,8 @@ async def delete_transport_announcement(
         {**_transport_scope_query(user, transport_type), "id": announcement_id}
     )
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Annonce non trouvee")
-    return {"message": "Annonce supprimee"}
+        raise HTTPException(status_code=404, detail="Annonce non trouvée")
+    return {"message": "Annonce supprimée"}
 
 
 # ============== AGENCIES & STAFF ==============
@@ -873,9 +920,9 @@ async def delete_transport_agency(
 
     result = await db.transport_agencies.delete_one({"id": agency_id})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Agence non trouvee")
+        raise HTTPException(status_code=404, detail="Agence non trouvée")
 
-    return {"message": "Agence supprimee"}
+    return {"message": "Agence supprimée"}
 
 
 @router.get("/{transport_type}/staff")
@@ -899,9 +946,9 @@ async def create_transport_staff_account(
 ):
     transport_type = _transport_type_from_user(user, transport_type)
 
-    existing = await db.transport_staff.find_one({"username": data.username})
-    if existing:
-        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est deja pris")
+    username = data.username.strip().lower()
+    if await staff_username_taken(username):
+        raise HTTPException(status_code=400, detail="Ce nom d'utilisateur est déjà pris")
 
     if data.agency_id:
         await _ensure_agency_access(data.agency_id, user, transport_type)
@@ -912,7 +959,7 @@ async def create_transport_staff_account(
         "id": str(uuid.uuid4()),
         "organizer_id": user["id"],
         "transport_type": transport_type,
-        "username": data.username.strip().lower(),
+        "username": username,
         "password_hash": hash_password(password),
         "full_name": data.full_name.strip(),
         "role": data.role,
@@ -933,7 +980,7 @@ async def create_transport_staff_account(
         "role": staff_doc["role"],
         "agency_id": staff_doc.get("agency_id"),
         "active": staff_doc["active"],
-        "message": "Compte cree! Notez bien le mot de passe, il ne sera plus affiche.",
+        "message": "Compte créé ! Notez bien le mot de passe, il ne sera plus affiché.",
     }
 
 
@@ -975,8 +1022,8 @@ async def delete_transport_staff_account(
         await db.promo_codes.update_one({"id": promo["id"]}, {"$set": {"staff_id": None}})
     result = await db.transport_staff.delete_one({"id": staff_id})
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Compte staff non trouve")
-    return {"message": "Compte staff supprime"}
+        raise HTTPException(status_code=404, detail="Compte staff non trouvé")
+    return {"message": "Compte staff supprimé"}
 
 
 @router.post("/{transport_type}/staff/{staff_id}/reset-password")
@@ -995,7 +1042,7 @@ async def reset_transport_staff_account_password(
     )
 
     return {
-        "message": "Mot de passe reinitialise",
+        "message": "Mot de passe réinitialisé",
         "new_password": new_password,
         "username": staff["username"],
     }
@@ -1034,11 +1081,11 @@ async def create_transport_promo_code(
     transport_type = _transport_type_from_user(user, transport_type)
     discount_type = data.discount_type.lower().strip()
     if discount_type not in VALID_PROMO_TYPES:
-        raise HTTPException(status_code=400, detail="Type de reduction invalide")
+        raise HTTPException(status_code=400, detail="Type de réduction invalide")
 
     existing = await db.promo_codes.find_one({"code": data.code.upper()})
     if existing:
-        raise HTTPException(status_code=400, detail="Ce code existe deja")
+        raise HTTPException(status_code=400, detail="Ce code existe déjà")
 
     agency_id = data.agency_id
     if agency_id:
@@ -1088,7 +1135,7 @@ async def update_transport_promo_code(
         {"_id": 0},
     )
     if not promo:
-        raise HTTPException(status_code=404, detail="Code promo non trouve")
+        raise HTTPException(status_code=404, detail="Code promo non trouvé")
 
     update_data = {key: value for key, value in data.model_dump().items() if value is not None}
     if "agency_id" in update_data and update_data["agency_id"]:
@@ -1116,5 +1163,5 @@ async def delete_transport_promo_code(
         {**_transport_scope_query(user, transport_type), "scope": "transport", "id": promo_id}
     )
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Code promo non trouve")
-    return {"message": "Code promo supprime"}
+        raise HTTPException(status_code=404, detail="Code promo non trouvé")
+    return {"message": "Code promo supprimé"}

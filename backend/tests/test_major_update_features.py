@@ -91,14 +91,14 @@ class TestGuestSession:
         print(f"Guest session new user: PASSED - Token: {data['token'][:20]}...")
     
     def test_guest_session_existing_user(self):
-        """Test guest session with existing phone returns existing user"""
+        """A phone number alone must never open the account that holds it"""
         test_phone = "+25377123456"  # Test phone from requirements
         
         # First create/login
-        requests.post(
+        existing = requests.post(
             f"{BASE_URL}/api/auth/phone-login",
             json={"phone": test_phone, "full_name": "Existing User"}
-        )
+        ).json()
         
         # Now try guest session with same phone
         response = requests.post(
@@ -108,9 +108,8 @@ class TestGuestSession:
         assert response.status_code == 200
         
         data = response.json()
-        assert data["is_new"] == False, "Should be marked as existing user"
-        assert "Compte existant" in data.get("message", ""), "Should indicate existing account"
-        print(f"Guest session existing user: PASSED - is_new=False")
+        assert data["is_new"] == True
+        assert data["user_id"] != existing["user"]["id"], "Guest must be isolated"
     
     def test_guest_session_missing_fields(self):
         """Test guest session requires phone and full_name"""

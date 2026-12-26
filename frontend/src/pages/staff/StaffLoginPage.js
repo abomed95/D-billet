@@ -37,12 +37,12 @@ const StaffLoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <div className="bg-gradient-to-r from-orange-600 to-red-600 p-4 safe-area-top">
+      <div className="bg-navy p-4 safe-area-top">
         <div className="flex items-center justify-center gap-3">
           <Shield className="text-white" size={28} />
-          <span className="font-unbounded font-bold text-xl text-white">D-BILLET STAFF</span>
+          <span className="font-display font-bold text-xl text-white">D-BILLET STAFF</span>
         </div>
       </div>
 
@@ -51,28 +51,28 @@ const StaffLoginPage = () => {
         <div className="w-full max-w-sm">
           {/* Logo */}
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-orange-500 to-red-500 mb-4">
-              <Shield className="text-white" size={40} />
+            <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-primary mb-4">
+              <Shield className="text-primary-foreground" size={40} />
             </div>
-            <h1 className="font-unbounded text-2xl font-bold text-white mb-2">
+            <h1 className="font-display text-2xl font-bold text-foreground mb-2">
               Connexion Staff
             </h1>
-            <p className="text-gray-400 text-sm">
-              Accès réservé aux agents de sécurité
+            <p className="text-muted-foreground text-sm">
+              Agents de contrôle : événements, train et ferry
             </p>
           </div>
 
           {/* Login Form */}
           <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/20 border border-red-500/50 text-red-400 text-sm">
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm">
                 <AlertCircle size={18} />
                 {error}
               </div>
             )}
 
             <div>
-              <Label className="text-gray-300 mb-2 flex items-center gap-2">
+              <Label className="text-foreground/80 mb-2 flex items-center gap-2">
                 <User size={16} />
                 Identifiant
               </Label>
@@ -80,7 +80,7 @@ const StaffLoginPage = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Votre identifiant staff"
-                className="bg-white/5 border-white/10 text-white h-14 text-lg"
+                className="bg-muted border-border text-foreground h-14 text-lg"
                 autoCapitalize="off"
                 autoCorrect="off"
                 data-testid="staff-username"
@@ -88,7 +88,7 @@ const StaffLoginPage = () => {
             </div>
 
             <div>
-              <Label className="text-gray-300 mb-2 flex items-center gap-2">
+              <Label className="text-foreground/80 mb-2 flex items-center gap-2">
                 <Lock size={16} />
                 Mot de passe
               </Label>
@@ -97,7 +97,7 @@ const StaffLoginPage = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Votre mot de passe"
-                className="bg-white/5 border-white/10 text-white h-14 text-lg"
+                className="bg-muted border-border text-foreground h-14 text-lg"
                 data-testid="staff-password"
               />
             </div>
@@ -105,7 +105,7 @@ const StaffLoginPage = () => {
             <Button
               type="submit"
               disabled={loading}
-              className="w-full h-14 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-bold text-lg"
+              className="w-full h-14 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-lg"
               data-testid="staff-login-btn"
             >
               {loading ? (
@@ -117,7 +117,7 @@ const StaffLoginPage = () => {
           </form>
 
           {/* Footer Info */}
-          <div className="mt-8 text-center text-gray-500 text-xs">
+          <div className="mt-8 text-center text-muted-foreground text-xs">
             <p>Session sécurisée de 24 heures</p>
             <p className="mt-1">Contactez votre organisateur si vous avez oublié vos identifiants</p>
           </div>

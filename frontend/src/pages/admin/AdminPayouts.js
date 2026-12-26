@@ -105,28 +105,28 @@ const AdminPayouts = () => {
     switch (status) {
       case 'completed':
         return (
-          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/20 text-green-400 text-sm font-medium">
+          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-accent text-success text-sm font-medium">
             <CheckCircle size={14} />
             Complété
           </span>
         );
       case 'pending':
         return (
-          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-400 text-sm font-medium">
+          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-warning/10 text-warning text-sm font-medium">
             <Clock size={14} />
             En attente
           </span>
         );
       case 'processing':
         return (
-          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-blue-500/20 text-blue-400 text-sm font-medium">
+          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-accent text-primary text-sm font-medium">
             <Loader2 size={14} className="animate-spin" />
             En cours
           </span>
         );
       case 'rejected':
         return (
-          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-red-500/20 text-red-400 text-sm font-medium">
+          <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-destructive/10 text-destructive text-sm font-medium">
             <XCircle size={14} />
             Rejeté
           </span>
@@ -143,7 +143,7 @@ const AdminPayouts = () => {
       case 'waafi':
         return <img src="/images/waafi-logo.png" alt="Waafi" className="w-8 h-8 object-contain" />;
       default:
-        return <Building size={20} className="text-blue-400" />;
+        return <Building size={20} className="text-primary" />;
     }
   };
 
@@ -164,52 +164,52 @@ const AdminPayouts = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="font-unbounded font-bold text-2xl md:text-3xl text-white mb-2">
-            Gestion des Payouts
+          <h1 className="font-display font-bold text-2xl md:text-3xl text-foreground mb-2">
+            Reversements
           </h1>
-          <p className="text-gray-400">Valider les demandes de retrait des organisateurs</p>
+          <p className="text-muted-foreground">Valider les demandes de retrait des organisateurs</p>
         </div>
       </div>
 
       {/* Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="panel p-5 rounded-xl border-2 border-yellow-500/30">
+        <div className="panel p-5 rounded-xl border-2 border-warning/30">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-12 h-12 rounded-xl bg-yellow-500/20 flex items-center justify-center">
-              <Clock className="text-yellow-400" size={24} />
+            <div className="w-12 h-12 rounded-xl bg-warning/10 flex items-center justify-center">
+              <Clock className="text-warning" size={24} />
             </div>
           </div>
-          <p className="text-gray-400 text-sm">En Attente</p>
-          <p className="font-mono font-bold text-2xl text-yellow-400">{formatPrice(pendingTotal)}</p>
-          <p className="text-gray-500 text-xs mt-1">{pendingPayouts.length} demande(s)</p>
+          <p className="text-muted-foreground text-sm">En Attente</p>
+          <p className="font-mono font-bold text-2xl text-warning">{formatPrice(pendingTotal)}</p>
+          <p className="text-muted-foreground text-xs mt-1">{pendingPayouts.length} demande(s)</p>
         </div>
 
         <div className="panel p-5 rounded-xl">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-12 h-12 rounded-xl bg-green-500/20 flex items-center justify-center">
-              <CheckCircle className="text-green-400" size={24} />
+            <div className="w-12 h-12 rounded-xl bg-accent flex items-center justify-center">
+              <CheckCircle className="text-success" size={24} />
             </div>
           </div>
-          <p className="text-gray-400 text-sm">Complétés</p>
-          <p className="font-mono font-bold text-2xl text-green-400">
+          <p className="text-muted-foreground text-sm">Complétés</p>
+          <p className="font-mono font-bold text-2xl text-success">
             {formatPrice(payouts.filter(p => p.status === 'completed').reduce((sum, p) => sum + p.amount, 0))}
           </p>
-          <p className="text-gray-500 text-xs mt-1">
+          <p className="text-muted-foreground text-xs mt-1">
             {payouts.filter(p => p.status === 'completed').length} paiement(s)
           </p>
         </div>
 
         <div className="panel p-5 rounded-xl">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-12 h-12 rounded-xl bg-red-500/20 flex items-center justify-center">
-              <XCircle className="text-red-400" size={24} />
+            <div className="w-12 h-12 rounded-xl bg-destructive/10 flex items-center justify-center">
+              <XCircle className="text-destructive" size={24} />
             </div>
           </div>
-          <p className="text-gray-400 text-sm">Rejetés</p>
-          <p className="font-mono font-bold text-2xl text-red-400">
+          <p className="text-muted-foreground text-sm">Rejetés</p>
+          <p className="font-mono font-bold text-2xl text-destructive">
             {formatPrice(payouts.filter(p => p.status === 'rejected').reduce((sum, p) => sum + p.amount, 0))}
           </p>
-          <p className="text-gray-500 text-xs mt-1">
+          <p className="text-muted-foreground text-xs mt-1">
             {payouts.filter(p => p.status === 'rejected').length} demande(s)
           </p>
         </div>
@@ -218,8 +218,8 @@ const AdminPayouts = () => {
       {/* Filter */}
       <div className="flex justify-end">
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-48 bg-white/5 border-white/10">
-            <Filter size={16} className="mr-2 text-gray-400" />
+          <SelectTrigger aria-label="Filtrer par statut" className="w-48 bg-muted border-border">
+            <Filter size={16} className="mr-2 text-muted-foreground" />
             <SelectValue placeholder="Statut" />
           </SelectTrigger>
           <SelectContent>
@@ -241,30 +241,30 @@ const AdminPayouts = () => {
         </div>
       ) : payouts.length === 0 ? (
         <div className="panel p-12 rounded-xl text-center">
-          <Wallet className="mx-auto text-gray-500 mb-4" size={48} />
-          <p className="text-gray-400">Aucune demande de retrait</p>
+          <Wallet className="mx-auto text-muted-foreground mb-4" size={48} />
+          <p className="text-muted-foreground">Aucune demande de retrait</p>
         </div>
       ) : (
         <div className="space-y-4">
           {payouts.map((payout) => (
             <div 
               key={payout.id} 
-              className={`panel p-5 rounded-xl ${payout.status === 'pending' ? 'border-2 border-yellow-500/30' : ''}`}
+              className={`panel p-5 rounded-xl ${payout.status === 'pending' ? 'border-2 border-warning/30' : ''}`}
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-xl bg-white/10 flex items-center justify-center">
+                  <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center">
                     {getPaymentMethodIcon(payout.payment_method)}
                   </div>
                   <div>
                     <div className="flex items-center gap-3 mb-1">
-                      <p className="font-mono font-bold text-xl text-white">{formatPrice(payout.amount)}</p>
+                      <p className="font-mono font-bold text-xl text-foreground">{formatPrice(payout.amount)}</p>
                       {getStatusBadge(payout.status)}
                     </div>
-                    <p className="text-gray-400 text-sm">
+                    <p className="text-muted-foreground text-sm">
                       {payout.organizer?.full_name || payout.organizer_name} • {payout.organizer?.company_name}
                     </p>
-                    <div className="flex items-center gap-4 mt-1 text-gray-500 text-xs">
+                    <div className="flex items-center gap-4 mt-1 text-muted-foreground text-xs">
                       <span>{getPaymentMethodName(payout.payment_method)}</span>
                       <span>→ {payout.account_info}</span>
                       <span>{formatDate(payout.created_at)}</span>
@@ -280,7 +280,7 @@ const AdminPayouts = () => {
                         setActionType('reject');
                       }}
                       variant="outline"
-                      className="border-red-500/50 text-red-400 hover:bg-red-500/10"
+                      className="border-destructive/30 text-destructive hover:bg-destructive/10"
                     >
                       <X size={18} className="mr-2" />
                       Rejeter
@@ -290,7 +290,7 @@ const AdminPayouts = () => {
                         setSelectedPayout(payout);
                         setActionType('approve');
                       }}
-                      className="bg-green-500 hover:bg-green-600 text-black"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground"
                     >
                       <Check size={18} className="mr-2" />
                       Valider
@@ -299,7 +299,7 @@ const AdminPayouts = () => {
                 )}
 
                 {payout.admin_notes && (
-                  <div className="mt-2 p-2 rounded-lg bg-white/5 text-gray-400 text-sm">
+                  <div className="mt-2 p-2 rounded-lg bg-muted text-muted-foreground text-sm">
                     Note: {payout.admin_notes}
                   </div>
                 )}
@@ -313,12 +313,12 @@ const AdminPayouts = () => {
       <AlertDialog open={actionType === 'approve'} onOpenChange={() => setActionType(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-green-400">
+            <AlertDialogTitle className="flex items-center gap-2 text-success">
               <CheckCircle size={24} />
               Confirmer le paiement
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Vous confirmez avoir effectué le virement de <strong className="text-green-400">{formatPrice(selectedPayout?.amount || 0)}</strong> via {getPaymentMethodName(selectedPayout?.payment_method)} vers <strong>{selectedPayout?.account_info}</strong> pour <strong>{selectedPayout?.organizer?.full_name}</strong>.
+              Vous confirmez avoir effectué le virement de <strong className="text-success">{formatPrice(selectedPayout?.amount || 0)}</strong> via {getPaymentMethodName(selectedPayout?.payment_method)} vers <strong>{selectedPayout?.account_info}</strong> pour <strong>{selectedPayout?.organizer?.full_name}</strong>.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="my-4">
@@ -337,7 +337,7 @@ const AdminPayouts = () => {
             <AlertDialogAction
               onClick={() => handleAction('completed')}
               disabled={processing}
-              className="bg-green-500 text-black hover:bg-green-600"
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {processing ? <Loader2 className="animate-spin" size={16} /> : 'Confirmer le paiement'}
             </AlertDialogAction>
@@ -349,12 +349,12 @@ const AdminPayouts = () => {
       <AlertDialog open={actionType === 'reject'} onOpenChange={() => setActionType(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-red-400">
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
               <AlertCircle size={24} />
               Rejeter la demande
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Êtes-vous sûr de vouloir rejeter la demande de retrait de <strong className="text-white">{formatPrice(selectedPayout?.amount || 0)}</strong> de <strong>{selectedPayout?.organizer?.full_name}</strong> ?
+              Êtes-vous sûr de vouloir rejeter la demande de retrait de <strong className="text-foreground">{formatPrice(selectedPayout?.amount || 0)}</strong> de <strong>{selectedPayout?.organizer?.full_name}</strong> ?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="my-4">
@@ -374,7 +374,7 @@ const AdminPayouts = () => {
             <AlertDialogAction
               onClick={() => handleAction('rejected')}
               disabled={processing || !notes}
-              className="bg-red-500 text-white hover:bg-red-600"
+              className="bg-destructive text-primary-foreground hover:bg-destructive/90"
             >
               {processing ? <Loader2 className="animate-spin" size={16} /> : 'Rejeter'}
             </AlertDialogAction>

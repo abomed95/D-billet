@@ -78,7 +78,11 @@
       "/legal/privacy",
       "/legal/cgv",
       "/legal/mentions",
-      "/legal/support"
+      "/legal/support",
+      "/legal/refund",
+      "/organisateurs",
+      "/aide",
+      "/a-propos"
     ],
     "skipThirdPartyRequests": true,
     "puppeteerArgs": [
